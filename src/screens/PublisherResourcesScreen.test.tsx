@@ -102,6 +102,23 @@ jest.mock("../components/PublisherSignupSheet", () => {
   };
 });
 
+jest.mock("../components/PublisherSettings", () => {
+  const { Text, Pressable, View } = require("react-native");
+  return {
+    PublisherSettings: ({ visible, onClose, onApiKeySet, onViewProfile }: any) => {
+      if (!visible) return null;
+      return (
+        <View testID="publisher-settings-modal">
+          <Text>Publisher Settings</Text>
+          <Pressable testID="mock-settings-key-set" onPress={() => onApiKeySet()} />
+          <Pressable testID="mock-settings-profile" onPress={() => onViewProfile?.()} />
+          <Pressable testID="mock-settings-close" onPress={onClose} />
+        </View>
+      );
+    },
+  };
+});
+
 jest.mock("../theme/ThemeProvider", () => {
   const colors = {
     primary: "#6366f1",
@@ -705,5 +722,65 @@ describe("virtualized list config", () => {
     expect(flatList.props.windowSize).toBeLessThanOrEqual(7);
     expect(flatList.props.removeClippedSubviews).toBe(true);
     expect(flatList.props.keyExtractor({ id: "x" })).toBe("x");
+  });
+});
+
+describe("PublisherResourcesScreen - Publisher settings", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedGetStoredApiKey.mockResolvedValue("stored-test-key");
+    mockedFetchPublisherResources.mockResolvedValue([]);
+  });
+
+  it("opens PublisherSettings from the header settings button", async () => {
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByRole("button", { name: "Publisher settings" }));
+
+    expect(await screen.findByTestId("publisher-settings-modal")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("mock-settings-close"));
+    await waitFor(() => expect(screen.queryByTestId("publisher-settings-modal")).toBeNull());
+  });
+
+  it("reloads the stored key and resources after an API key change", async () => {
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByRole("button", { name: "Publisher settings" }));
+    await screen.findByTestId("publisher-settings-modal");
+
+    mockedGetStoredApiKey.mockResolvedValue("rotated-key");
+    mockedFetchPublisherResources.mockResolvedValue([
+      createResource({ id: "after-rotate", title: "After Rotate" }),
+    ]);
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("mock-settings-key-set"));
+    });
+
+    await waitFor(() => {
+      expect(mockedFetchPublisherResources).toHaveBeenCalledWith("rotated-key", undefined);
+    });
+    expect(await screen.findByText("After Rotate")).toBeTruthy();
+  });
+
+  it("returns to the auth form when the key was revoked", async () => {
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByRole("button", { name: "Publisher settings" }));
+    await screen.findByTestId("publisher-settings-modal");
+
+    mockedGetStoredApiKey.mockResolvedValue(null);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("mock-settings-key-set"));
+    });
+
+    expect(await screen.findByText("Authenticate")).toBeTruthy();
+  });
+
+  it("opens the publisher profile from settings", async () => {
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByRole("button", { name: "Publisher settings" }));
+    await screen.findByTestId("publisher-settings-modal");
+
+    fireEvent.press(screen.getByTestId("mock-settings-profile"));
+
+    expect(mockNavigation.navigate).toHaveBeenCalledWith("PublisherProfile");
   });
 });
