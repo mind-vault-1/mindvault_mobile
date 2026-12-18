@@ -36,6 +36,7 @@ import { ResourceCard } from "../components/ResourceCard";
 import { SkeletonCard } from "../components/SkeletonCard";
 import { TransferOwnershipModal } from "../components/TransferOwnershipModal";
 import { PublisherSignupSheet } from "../components/PublisherSignupSheet";
+import { PublisherSettings } from "../components/PublisherSettings";
 import { useToast } from "../components/ToastProvider";
 import { useNetworkStatus } from "../hooks/useNetworkStatus";
 import { enqueueMutation } from "../services/mutationQueue";
@@ -129,6 +130,7 @@ export function PublisherResourcesScreen() {
   /** Issue #66: the resource currently open in the TransferOwnershipModal, or null */
   const [transferResource, setTransferResource] = useState<Resource | null>(null);
   const [showEarnings, setShowEarnings] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   /** Issue #204: the resource currently open in the RegisterModal, or null */
   const [registerResource, setRegisterResource] = useState<Resource | null>(null);
   /** Issue #220: the resource awaiting delist confirmation, or null */
@@ -270,6 +272,12 @@ export function PublisherResourcesScreen() {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "flex-start",
+        gap: spacing.sm,
+      },
+      headerActions: {
+        flexDirection: "row",
+        gap: spacing.xs,
+        flexShrink: 0,
       },
       backButton: {
         borderRadius: 8,
@@ -633,6 +641,25 @@ export function PublisherResourcesScreen() {
       await loadResources(storedApiKey, true, search);
     }
   };
+
+  const handleApiKeyChanged = useCallback(async () => {
+    try {
+      const key = await getStoredApiKey();
+      if (!key) {
+        setStoredApiKey(null);
+        setAuthenticated(false);
+        setResources([]);
+        setShowSettings(false);
+        return;
+      }
+      setStoredApiKey(key);
+      setAuthenticated(true);
+      setShowSettings(false);
+      await loadResources(key, true, search);
+    } catch (err) {
+      logError("publisherResources.handleApiKeyChanged", err);
+    }
+  }, [loadResources, search]);
 
   /**
    * Issue #65: When a price edit succeeds, update the resource in local state
@@ -1103,9 +1130,19 @@ export function PublisherResourcesScreen() {
                 <Text style={typography.title}>{t("publisher.myResources")}</Text>
                 <Text style={typography.subtitle}>{t("publisher.myResourcesSubtitle")}</Text>
               </View>
-              <Pressable accessibilityRole="button" onPress={goToPublicCatalog} style={styles.backButton}>
-                <Text style={styles.backButtonText}>{t("publisher.publicNav")}</Text>
-              </Pressable>
+              <View style={styles.headerActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("publisher.settingsLabel")}
+                  onPress={() => setShowSettings(true)}
+                  style={styles.backButton}
+                >
+                  <Text style={styles.backButtonText}>{t("publisher.settingsButton")}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={goToPublicCatalog} style={styles.backButton}>
+                  <Text style={styles.backButtonText}>{t("publisher.publicNav")}</Text>
+                </Pressable>
+              </View>
             </View>
 
             <PublisherGettingStarted
@@ -1335,6 +1372,16 @@ export function PublisherResourcesScreen() {
         }
       />
 
+
+      <PublisherSettings
+        visible={showSettings}
+        onClose={() => setShowSettings(false)}
+        onApiKeySet={() => void handleApiKeyChanged()}
+        onViewProfile={() => {
+          setShowSettings(false);
+          navigation.navigate("PublisherProfile");
+        }}
+      />
 
       {transferResource ? (
         <TransferOwnershipModal

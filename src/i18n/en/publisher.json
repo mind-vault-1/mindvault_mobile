@@ -103,5 +103,7 @@
   "publisher.queuedAction": "queued",
   "publisher.delistedAction": "delisted",
   "publisher.bulkDelistQueued": "Queued {count} resource{suffix} to delist",
-  "publisher.bulkDelisted": "Delisted {count} resource{suffix}"
+  "publisher.bulkDelisted": "Delisted {count} resource{suffix}",
+  "publisher.settingsButton": "Settings",
+  "publisher.settingsLabel": "Publisher settings"
 }

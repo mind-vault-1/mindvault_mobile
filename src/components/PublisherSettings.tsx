@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -38,7 +38,7 @@ export function PublisherSettings({
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<DestructiveAction | null>(null);
 
-  const loadApiKey = async () => {
+  const loadApiKey = useCallback(async () => {
     setError(null);
     setNotice(null);
     setConfirming(null);
@@ -49,7 +49,13 @@ export function PublisherSettings({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load API key");
     }
-  };
+  }, []);
+
+  // Load whenever the sheet opens. `onShow` is not fired by some hosts and
+  // tests, so the effect is the reliable trigger.
+  useEffect(() => {
+    if (visible) void loadApiKey();
+  }, [visible, loadApiKey]);
 
   const handleSave = async () => {
     if (!apiKey.trim()) {

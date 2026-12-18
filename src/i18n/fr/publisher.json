@@ -103,5 +103,7 @@
   "publisher.queuedAction": "en file d'attente",
   "publisher.delistedAction": "retirées",
   "publisher.bulkDelistQueued": "{count} ressource{suffix} en file d'attente pour retrait",
-  "publisher.bulkDelisted": "{count} ressource{suffix} retirée{suffix}"
+  "publisher.bulkDelisted": "{count} ressource{suffix} retirée{suffix}",
+  "publisher.settingsButton": "Paramètres",
+  "publisher.settingsLabel": "Paramètres de l’éditeur"
 }
