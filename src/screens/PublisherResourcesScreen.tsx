@@ -28,6 +28,7 @@ import { useAppTheme } from "../theme/ThemeProvider";
 import { ResourceCard } from "../components/ResourceCard";
 import { SkeletonCard } from "../components/SkeletonCard";
 import { TransferOwnershipModal } from "../components/TransferOwnershipModal";
+import { PublisherSettings } from "../components/PublisherSettings";
 import { logError } from "../utils/errorLogger";
 
 type PublisherResourcesNavigation = NativeStackNavigationProp<
@@ -56,6 +57,7 @@ export function PublisherResourcesScreen() {
   const [showHelp, setShowHelp] = useState(false);
   /** Issue #66: the resource currently open in the TransferOwnershipModal, or null */
   const [transferResource, setTransferResource] = useState<Resource | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   const styles = useMemo(() => {
     return StyleSheet.create({
@@ -411,6 +413,13 @@ export function PublisherResourcesScreen() {
     [transferResource]
   );
 
+  const handleApiKeyChanged = useCallback(async () => {
+    setShowSettings(false);
+    if (storedApiKey) {
+      await loadResources(storedApiKey, true);
+    }
+  }, [storedApiKey, loadResources]);
+
   const filteredResources = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return resources;
@@ -537,9 +546,14 @@ export function PublisherResourcesScreen() {
                 <Text style={typography.title}>My Resources</Text>
                 <Text style={typography.subtitle}>Your published resources</Text>
               </View>
-              <Pressable onPress={goToPublicCatalog} style={styles.backButton}>
-                <Text style={styles.backButtonText}>← Public</Text>
-              </Pressable>
+              <View style={{ flexDirection: "row", gap: spacing.sm }}>
+                <Pressable onPress={() => setShowSettings(true)} style={styles.backButton}>
+                  <Text style={styles.backButtonText}>⚙️ Settings</Text>
+                </Pressable>
+                <Pressable onPress={goToPublicCatalog} style={styles.backButton}>
+                  <Text style={styles.backButtonText}>← Public</Text>
+                </Pressable>
+              </View>
             </View>
 
             <TextInput
@@ -615,6 +629,12 @@ export function PublisherResourcesScreen() {
           onSuccess={handleTransferSuccess}
         />
       ) : null}
+
+      <PublisherSettings
+        visible={showSettings}
+        onClose={() => setShowSettings(false)}
+        onApiKeySet={handleApiKeyChanged}
+      />
     </SafeAreaView>
   );
 
