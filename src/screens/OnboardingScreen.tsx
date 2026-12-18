@@ -6,6 +6,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -73,8 +75,10 @@ export function OnboardingScreen() {
 
   const handleNext = useCallback(() => {
     if (currentSlide < slides.length - 1) {
+      const next = currentSlide + 1;
+      setCurrentSlide(next);
       flatListRef.current?.scrollToIndex({
-        index: currentSlide + 1,
+        index: next,
         animated: true,
       });
     } else {
@@ -86,7 +90,7 @@ export function OnboardingScreen() {
     navigation.navigate("Catalog");
   }, [navigation]);
 
-  const handleScroll = (event: any) => {
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffsetX = event.nativeEvent.contentOffset.x;
     const index = Math.round(contentOffsetX / Dimensions.get("window").width);
     setCurrentSlide(index);
@@ -117,6 +121,12 @@ export function OnboardingScreen() {
         pagingEnabled
         scrollEventThrottle={16}
         onScroll={handleScroll}
+        getItemLayout={(_data, index) => ({
+          length: Dimensions.get("window").width,
+          offset: Dimensions.get("window").width * index,
+          index,
+        })}
+        onScrollToIndexFailed={() => undefined}
         scrollIndicatorInsets={{ right: 1 }}
         accessibilityRole="list"
         accessibilityLabel="Onboarding slides"
