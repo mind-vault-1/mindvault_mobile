@@ -1,6 +1,10 @@
+import { Buffer } from "buffer";
 import { StrKey } from "@stellar/stellar-sdk";
 
 import { validateStellarSecret } from "./validateStellarSecret";
+
+// jest.setup.js stubs the SDK; the validator needs the real StrKey.
+jest.mock("@stellar/stellar-sdk", () => jest.requireActual("@stellar/stellar-sdk"));
 
 // Built from fixed bytes, so no real account key appears in the repository.
 const VALID = StrKey.encodeEd25519SecretSeed(Buffer.alloc(32, 1));
