@@ -13,7 +13,7 @@ import { CollectionScreen } from "./screens/CollectionScreen";
 
 type ScreenComponent = ComponentType<any>;
 
-function ScreenFallback() {
+export function ScreenFallback() {
   const { colors } = useTheme();
   return (
     <View
@@ -102,7 +102,7 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function PublisherProfileButton() {
+export function PublisherProfileButton() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
   return (
