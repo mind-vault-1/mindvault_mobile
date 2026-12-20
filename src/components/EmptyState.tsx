@@ -24,7 +24,11 @@ export function EmptyState({ title, body, actionLabel, onAction }: EmptyStatePro
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
       <Text style={[styles.body, { color: colors.textMuted }]}>{body}</Text>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} style={[shared.button, styles.action]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAction}
+          style={[shared.button, styles.action]}
+        >
           <Text style={shared.buttonText}>{actionLabel}</Text>
         </Pressable>
       ) : null}
