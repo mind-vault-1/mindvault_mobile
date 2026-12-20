@@ -5,7 +5,7 @@ import type { ThemeColors } from "../theme";
 
 interface ErrorBannerProps {
   message: string;
-  onRetry: () => void;
+  onRetry?: () => void;
 }
 
 function createStyles(colors: ThemeColors) {
@@ -47,10 +47,14 @@ export function ErrorBanner({ message, onRetry }: ErrorBannerProps) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.message}>{message}</Text>
-      <Pressable onPress={onRetry} style={styles.retryButton}>
-        <Text style={styles.retryText}>Retry</Text>
-      </Pressable>
+      <Text accessibilityRole="alert" style={styles.message}>
+        {message}
+      </Text>
+      {onRetry ? (
+        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryButton}>
+          <Text style={styles.retryText}>Retry</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
