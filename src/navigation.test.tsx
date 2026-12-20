@@ -1,10 +1,16 @@
 import React from "react";
-import { Linking } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
-import { act, render, waitFor } from "@testing-library/react-native";
+import { Linking, Text } from "react-native";
+import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import { createLinkingOptions } from "./linking";
-import { RootNavigator } from "./navigation";
+import {
+  PublisherProfileButton,
+  RootNavigator,
+  ScreenFallback,
+  type RootStackParamList,
+} from "./navigation";
 
 // Screens are stubbed so the test exercises routing, not network or storage.
 // The navigator and linking config are the real ones.
@@ -74,5 +80,67 @@ describe("navigation with deep links", () => {
     const screen = await renderAppAt(url);
     await waitFor(() => expect(screen.getByText("catalog-screen")).toBeTruthy());
     expect(screen.queryByText(/detail-screen/)).toBeNull();
+  });
+});
+
+describe("navigation fallback and platform screens", () => {
+  it("shows a progress bar and loading text while a screen loads", () => {
+    const screen = render(
+      <NavigationContainer>
+        <ScreenFallback />
+      </NavigationContainer>,
+    );
+
+    expect(screen.getByRole("progressbar", { name: "Loading screen" })).toBeTruthy();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+  });
+
+  it("includes DevSigner in development", async () => {
+    const navRef = createNavigationContainerRef<RootStackParamList>();
+    render(
+      <NavigationContainer ref={navRef}>
+        <RootNavigator showOnboarding={false} />
+      </NavigationContainer>,
+    );
+    await waitFor(() => expect(navRef.isReady()).toBe(true));
+
+    expect(navRef.getRootState()?.routeNames).toContain("DevSigner");
+  });
+
+  it("omits DevSigner in production", async () => {
+    const globals = globalThis as { __DEV__?: boolean };
+    const previousDev = globals.__DEV__;
+    globals.__DEV__ = false;
+    try {
+      const navRef = createNavigationContainerRef<RootStackParamList>();
+      render(
+        <NavigationContainer ref={navRef}>
+          <RootNavigator showOnboarding={false} />
+        </NavigationContainer>,
+      );
+      await waitFor(() => expect(navRef.isReady()).toBe(true));
+
+      expect(navRef.getRootState()?.routeNames).not.toContain("DevSigner");
+    } finally {
+      globals.__DEV__ = previousDev;
+    }
+  });
+
+  it("opens the publisher profile from the header action", async () => {
+    const Stack = createNativeStackNavigator();
+    const screen = render(
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen name="Home" component={PublisherProfileButton} />
+          <Stack.Screen name="PublisherProfile">
+            {() => <Text>profile-screen</Text>}
+          </Stack.Screen>
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+
+    fireEvent.press(screen.getByRole("button", { name: "Publisher profile" }));
+
+    await waitFor(() => expect(screen.getByText("profile-screen")).toBeTruthy());
   });
 });
