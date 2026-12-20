@@ -18,6 +18,15 @@ function createStyles(colors: ThemeColors) {
       justifyContent: "space-between",
       marginTop: 4,
     },
+    listRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    listContent: {
+      flex: 1,
+      gap: 6,
+    },
   });
 }
 
@@ -36,11 +45,17 @@ function Bone({
   return <View style={[style, { width, height: scaledHeight, borderRadius: scaledHeight / 2 }]} />;
 }
 
-export function SkeletonCard() {
+export type SkeletonCardLayout = "card" | "list";
+
+interface SkeletonCardProps {
+  layout?: SkeletonCardLayout;
+}
+
+export function SkeletonCard({ layout = "card" }: SkeletonCardProps = {}) {
   const { colors, shared } = useAppTheme();
   const { fontScale } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const opacity = useRef(new Animated.Value(0.4)).current;
+  const opacity = useRef(new Animated.Value(0.6)).current;
 
   useEffect(() => {
     const anim = Animated.loop(
@@ -53,8 +68,28 @@ export function SkeletonCard() {
     return () => anim.stop();
   }, [opacity]);
 
+  if (layout === "list") {
+    return (
+      <Animated.View
+        testID="skeleton-card-list"
+        accessibilityLabel="Loading content"
+        style={[shared.card, styles.listRow, { opacity }]}
+      >
+        <Bone width={56} height={56} style={styles.bone} fontScale={fontScale} />
+        <View style={styles.listContent}>
+          <Bone width="70%" height={16} style={styles.bone} fontScale={fontScale} />
+          <Bone width="45%" height={12} style={styles.bone} fontScale={fontScale} />
+        </View>
+      </Animated.View>
+    );
+  }
+
   return (
-    <Animated.View style={[shared.card, { opacity }]}>
+    <Animated.View
+      testID="skeleton-card"
+      accessibilityLabel="Loading content"
+      style={[shared.card, { opacity }]}
+    >
       <Bone width="60%" height={16} style={styles.bone} fontScale={fontScale} />
       <Bone width="40%" style={styles.bone} fontScale={fontScale} />
       <Bone width="50%" height={12} style={styles.bone} fontScale={fontScale} />
