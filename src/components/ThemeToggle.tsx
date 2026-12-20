@@ -18,7 +18,9 @@ export function ThemeToggle() {
   return (
     <View style={styles.container}>
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.title, { color: colors.text }]}>Theme</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          Theme
+        </Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
           Choose your preferred theme
         </Text>
@@ -26,6 +28,9 @@ export function ThemeToggle() {
           {themes.map((theme) => (
             <Pressable
               key={theme.mode}
+              accessibilityRole="button"
+              accessibilityLabel={`${theme.label} theme`}
+              accessibilityState={{ selected: themeMode === theme.mode }}
               style={[
                 styles.option,
                 { backgroundColor: colors.neutralBg, borderColor: colors.border },
