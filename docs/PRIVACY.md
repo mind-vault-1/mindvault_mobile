@@ -26,9 +26,9 @@ In short:
 
 | Value | Key | Kept until | How to delete |
 | --- | --- | --- | --- |
-| Publisher API key | `x-api-key` | You log out or replace it | **Publisher Profile → Log out** |
-| Biometric unlock preference for the API key | `biometric-lock-enabled` | Turned off | No screen sets it in this version, so the key is absent. The app lock under **Settings** is a separate setting (below). |
-| Wallet secret key and public address | `mindvault_wallet_secret`, `mindvault_wallet_public` | Wiped by the wallet module | No screen in this version creates or imports a wallet, so these keys are absent. A Stellar secret typed into the signing sheet is never saved (see [In memory only](#in-memory-only)). |
+| Publisher API key | `x-api-key` | You log out, replace it or wipe the wallet | **Publisher Profile → Log out** or **Wallet → Wipe wallet & sign out** |
+| Biometric unlock preference for the API key and local wallet | `biometric-lock-enabled` | Turned off | No screen sets it in this version, so the key is absent. The app lock under **Settings** is a separate setting (below). |
+| Wallet secret key and public address | `mindvault_wallet_secret`, `mindvault_wallet_public` | Wiped by **Wallet → Wipe wallet & sign out** | **Wallet → Create wallet** makes a new local keypair. **Import wallet** stores a Stellar secret you paste. **Wipe wallet & sign out** deletes both keys and also removes the publisher API key and WalletConnect sessions. A Stellar secret typed into the signing sheet is never saved (see [In memory only](#in-memory-only)). |
 
 ### App storage (AsyncStorage, not encrypted)
 
@@ -41,12 +41,12 @@ value.
 | Onboarding completed flag | `@mindvault_catalog_filters:onboarding` | Cleared | Filters (also reset by **Reopen onboarding**) |
 | Publisher resource filters | `@mindvault_catalog_filters:publisher` | Replaced by your next choice | Not covered |
 | Saved searches (name and filters) | `@mindvault_saved_searches` | You delete them (no limit) | Saved Searches |
-| Favourites | `@mindvault_favourites` | Cleared | Favourites (nothing writes this key in this version) |
+| Favourites: saved resource ids written by the heart toggle | `@mindvault_favorites:v1` | You remove them or clear app data | Not covered (the Favourites group clears `@mindvault_favourites`) |
 | Recently viewed resources (id, title, price) | `@mindvault_recent_resources` | Newest 20 kept | History |
 | Recent search terms | `@mindvault_search_history` | Newest 10 kept, each up to 100 characters | History |
 | Disposable cache entries | keys starting `@mindvault_cache:` | Cleared | Cache |
 | Payment receipts: resource id, title, amount, asset, network, transaction hash, payer address, paid-at time | `@mindvault_receipts` | Newest 200 kept, one per transaction hash | Receipts |
-| Audit log: action, time, outcome, shortened wallet address, error message | `mindvault:auditLog` | Cleared (no limit) | Audit Log |
+| Audit log: action (API key rotation, API key revocation, wallet wipe, signing), time, outcome, shortened wallet address, error message | `mindvault:auditLog` | Cleared (no limit) | Audit Log |
 | Receipt sync retry counts per transaction hash (counting stops at 5) | `@mindvault_receipt_sync` | The receipt appears on the server | Not covered |
 | Offline queue of publish, lease and delist actions, including a signed payment for a queued publish | `@mindvault_mutation_queue` | The action succeeds on replay. Failed actions stay until a retry succeeds | Not covered |
 | Thumbnail cache index (thumbnail URLs) | `mindvault_image_cache_v1` | Newest 200 kept | Not covered |
@@ -54,6 +54,15 @@ value.
 | Theme | `@mindvault_theme_mode` | You change it | Not covered (a setting) |
 | Haptics on or off | `@mindvault_haptics_enabled` | You change it | Not covered (a setting) |
 | App lock: enabled, timeout, last time in background, lock pending | `@mindvault_app_lock_*` | You change it. The background time is cleared on unlock | Not covered (a setting) |
+| Catalog layout (grid or list) | `@mindvault_catalog_layout` | You toggle it | Not covered (a setting) |
+| Language preference | `@mindvault_language` | You change it | Not covered (a setting) |
+| Layout direction override | `@mindvault_layout_direction` | You change it (removed when set to system) | Not covered (a setting) |
+| Per-payment limit preference | `@mindvault_preferences:v1` | You change it | Not covered (a setting) |
+| Publish drafts: draft id, title, link, price, description, publish time and update time | `@mindvault_drafts:v1` | You delete the draft | Not covered |
+| Referral state: referred-by code, attribution time and reward records (role, labels, referrer and buyer codes, transaction hash, granted-at time) | `@mindvault_referrals:v1` | You clear app data | Not covered |
+| Publisher checklist dismissed flag | `@mindvault_publisher_checklist_dismissed:v1` | You clear app data | Not covered |
+| Cached remote config: API base URL, request timeout, page size and feature flags | `@mindvault_remote_config` | Replaced on the next refresh | Not covered |
+| Random feature-flag rollout bucket (0–99) | `@mindvault_rollout_bucket` | You clear app data | Not covered |
 
 Notes from the code review:
 
@@ -65,11 +74,19 @@ Notes from the code review:
   `GET /receipts` and adds receipts that are missing locally. It never uploads
   the local store. After you clear receipts, the next sync downloads the
   receipts the server returns again.
-- **The audit log** is meant for sensitive actions (key rotation, wallet wipe,
-  signing). Wallet addresses in it are shortened to their first and last four
-  characters. Error messages are stored as given. Nothing in this version
-  writes entries, so the log stays empty. You can view, share and clear it in
-  Settings.
+- **The audit log** records API key rotation, API key revocation, wallet wipe
+  and signing, with a success or failure outcome. Wallet addresses in it are
+  shortened to their first and last four characters. Error messages are stored
+  after redaction. API keys, Stellar secret keys and signed transactions are
+  never written. You can view, share and clear it in Settings.
+- **Favourites** are saved resource ids written by the heart toggle under
+  `@mindvault_favorites:v1`. The Favourites Local Data group clears
+  `@mindvault_favourites`, so it does not cover saved favourites in this
+  version.
+- **Publish drafts** are kept locally under `@mindvault_drafts:v1` and mirrored
+  to the `/drafts` endpoints. WalletConnect session data is persisted by the
+  WalletConnect SDK on this device and removed when you disconnect or wipe the
+  wallet.
 
 ### In memory only
 
@@ -99,12 +116,13 @@ server only.
 | --- | --- |
 | Catalog search terms, filters, sort and page | Browsing and searching the catalog |
 | Resource ids | Opening a resource, its thumbnail, verification or lease details |
-| Your wallet public address, if a wallet is set up (no screen sets one up in this version) | Checking lease status, loading purchase history (`/buyers/:address/payments`) |
+| Your wallet public address, if a local wallet or WalletConnect session is set up | Checking lease status, loading purchase history (`/buyers/:address/payments`) |
 | A publisher's wallet address | Opening that publisher's profile |
 | Signed payment transactions (the `PAYMENT-SIGNATURE` header) | Paying for a resource, paying a publish fee, sending a tip |
 | Publisher API key (`x-api-key` header) | Publisher screens: profile, analytics, your resources, publishing, price edits, transfers, delisting, key rotation |
 | Name, email and wallet address | Registering as a publisher |
 | Link, title, price and other publish fields | Publishing a resource |
+| Draft id, title, link, price, description, publish time and update time | Saving, listing or deleting a publish draft (`/drafts` endpoints) |
 | Nothing identifying | Receipt sync (`GET /receipts`), health check (`GET /health`), registry status |
 
 ### To other services
@@ -125,9 +143,9 @@ the redacted error log. They never include the key itself.
 
 - A Stellar secret key. Signing happens on the device.
 - Biometric data. The OS checks it and the app only learns success or failure.
-- The receipt store, audit log, search history, saved searches, recently
-  viewed items, filters and settings, unless you share receipts, the audit log
-  or diagnostics yourself.
+- The receipt store, audit log, search history, saved searches, favourites,
+  recently viewed items, filters and settings, unless you share receipts, the
+  audit log or diagnostics yourself.
 
 ## Deleting your data
 
@@ -136,11 +154,13 @@ the redacted error log. They never include the key itself.
    Audit Log. Each clear asks for confirmation. Clearing never touches secure
    storage.
 2. **Publisher Profile → Log out** removes the publisher API key.
-3. Settings in the "Not covered" rows above change from their own controls in
+3. **Wallet → Wipe wallet & sign out** removes the local wallet secret and
+   public address, the publisher API key and WalletConnect sessions.
+4. Settings in the "Not covered" rows above change from their own controls in
    **Settings**.
-4. Uninstalling the app removes app storage. Clearing the app's storage on
+5. Uninstalling the app removes app storage. Clearing the app's storage on
    Android does the same. iOS does not promise to remove Keychain items on
-   uninstall, so log out of the publisher profile first.
+   uninstall, so log out or wipe the wallet first.
 
 Data that lives elsewhere is not removed by the app:
 
@@ -150,10 +170,15 @@ Data that lives elsewhere is not removed by the app:
 
 ## Review
 
-Last checked on 2026-11-21 against `src/services/storage.ts`,
+Last checked on 2026-12-21 against `src/services/storage.ts`,
 `src/services/receipts.ts`, `src/services/receiptSync.ts`,
 `src/services/auditLog.ts`, `src/services/secureStorage.ts`,
-`src/services/wallet.ts`, `src/services/mutationQueue.ts`,
-`src/services/diagnostics.ts`, `src/utils/errorLogger.ts`,
-`src/utils/imageCache.ts` and the `src/api/` clients. Update this page in the
+`src/services/wallet.ts`, `src/services/favorites.ts`, `src/services/drafts.ts`,
+`src/services/referrals.ts`, `src/services/preferences.ts`,
+`src/services/onboarding.ts`, `src/services/walletconnect.ts`,
+`src/services/contentCache.ts`, `src/services/mutationQueue.ts`,
+`src/services/diagnostics.ts`, `src/config/remoteConfig.ts`,
+`src/i18n/index.ts`, `src/hooks/useLayout.ts`, `src/hooks/useAppLock.tsx`,
+`src/utils/errorLogger.ts`, `src/utils/haptics.ts`, `src/utils/imageCache.ts`,
+`src/api/apiSettings.ts` and the `src/api/` clients. Update this page in the
 same PR as any change that stores a new value or sends data to a new place.
