@@ -1,73 +1,63 @@
-import { renderHook } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 
 import { useReducedMotion } from "./useReducedMotion";
 
-jest.mock("react-native", () => ({
-  ...jest.requireActual("react-native"),
-  AccessibilityInfo: {
-    isReduceMotionEnabled: jest.fn(),
-    addEventListener: jest.fn(),
-  },
-}));
-
 describe("useReducedMotion", () => {
-  const mockRemove = jest.fn();
-
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.restoreAllMocks();
   });
 
   it("returns false when reduced motion is disabled", async () => {
-    (AccessibilityInfo.isReduceMotionEnabled as jest.Mock).mockResolvedValue(false);
-    (AccessibilityInfo.addEventListener as jest.Mock).mockReturnValue({ remove: mockRemove });
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const remove = jest.fn();
+    jest
+      .spyOn(AccessibilityInfo, "addEventListener")
+      .mockReturnValue({ remove } as unknown as ReturnType<typeof AccessibilityInfo.addEventListener>);
 
     const { result } = renderHook(() => useReducedMotion());
+    await waitFor(() => expect(AccessibilityInfo.isReduceMotionEnabled).toHaveBeenCalled());
     expect(result.current).toBe(false);
   });
 
   it("returns true when reduced motion is enabled", async () => {
-    (AccessibilityInfo.isReduceMotionEnabled as jest.Mock).mockResolvedValue(true);
-    (AccessibilityInfo.addEventListener as jest.Mock).mockReturnValue({ remove: mockRemove });
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    jest
+      .spyOn(AccessibilityInfo, "addEventListener")
+      .mockReturnValue({ remove: jest.fn() } as unknown as ReturnType<typeof AccessibilityInfo.addEventListener>);
 
     const { result } = renderHook(() => useReducedMotion());
-    expect(result.current).toBe(true);
+    await waitFor(() => expect(result.current).toBe(true));
   });
 
-  it("listens for reduceMotionChanged events", () => {
-    (AccessibilityInfo.isReduceMotionEnabled as jest.Mock).mockResolvedValue(false);
-    let callback: ((isReduced: boolean) => void) | null = null;
-    (AccessibilityInfo.addEventListener as jest.Mock).mockImplementation((event, fn) => {
-      if (event === "reduceMotionChanged") {
-        callback = fn;
-      }
-      return { remove: mockRemove };
-    });
+  it("updates when the reduceMotionChanged event fires", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    let listener: ((isReduced: boolean) => void) | undefined;
+    const addListener = jest.spyOn(AccessibilityInfo, "addEventListener");
+    addListener.mockImplementation(((event: string, callback: (isReduced: boolean) => void) => {
+      if (event === "reduceMotionChanged") listener = callback;
+      return { remove: jest.fn() };
+    }) as unknown as typeof AccessibilityInfo.addEventListener);
 
-    renderHook(() => useReducedMotion());
-
+    const { result } = renderHook(() => useReducedMotion());
     expect(AccessibilityInfo.addEventListener).toHaveBeenCalledWith(
       "reduceMotionChanged",
       expect.any(Function)
     );
 
-    // Simulate the event being triggered
-    if (callback) {
-      callback(true);
-    }
-
-    // The hook state would update, but since we're using renderHook without act,
-    // we can't easily test the update. The important thing is the listener is registered.
-    expect(AccessibilityInfo.addEventListener).toHaveBeenCalledTimes(1);
+    act(() => listener?.(true));
+    expect(result.current).toBe(true);
   });
 
-  it("cleans up the listener on unmount", () => {
-    (AccessibilityInfo.isReduceMotionEnabled as jest.Mock).mockResolvedValue(false);
-    (AccessibilityInfo.addEventListener as jest.Mock).mockReturnValue({ remove: mockRemove });
+  it("cleans up the listener on unmount", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const remove = jest.fn();
+    jest
+      .spyOn(AccessibilityInfo, "addEventListener")
+      .mockReturnValue({ remove } as unknown as ReturnType<typeof AccessibilityInfo.addEventListener>);
 
     const { unmount } = renderHook(() => useReducedMotion());
     unmount();
-
-    expect(mockRemove).toHaveBeenCalled();
+    expect(remove).toHaveBeenCalled();
   });
 });

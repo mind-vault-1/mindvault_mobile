@@ -2,25 +2,32 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 /**
- * Hook that returns whether the user has requested reduced motion.
- * Reads AccessibilityInfo.isReduceMotionEnabled and listens for changes.
+ * Returns whether the user has requested reduced motion, and listens for
+ * changes while the component is mounted.
  */
 export function useReducedMotion(): boolean {
   const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then((isReduced) => {
-      setReducedMotion(isReduced);
-    });
+    let active = true;
+
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((isReduced) => {
+        if (active) setReducedMotion(isReduced);
+      })
+      .catch(() => {
+        // Keep the default (animation on) if the platform cannot answer.
+      });
 
     const listener = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       (isReduced) => {
-        setReducedMotion(isReduced);
+        if (active) setReducedMotion(isReduced);
       }
     );
 
     return () => {
+      active = false;
       listener.remove();
     };
   }, []);

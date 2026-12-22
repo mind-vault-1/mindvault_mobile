@@ -1,11 +1,14 @@
 import React from "react";
+import { Animated } from "react-native";
 import { render } from "@testing-library/react-native";
 
 import { SkeletonCard } from "./SkeletonCard";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import * as useReducedMotion from "../hooks/useReducedMotion";
 
-jest.mock("../hooks/useReducedMotion");
+const mockUseReducedMotion = jest.fn();
+jest.mock("../hooks/useReducedMotion", () => ({
+  useReducedMotion: () => mockUseReducedMotion(),
+}));
 
 function renderCard(layout?: "card" | "list") {
   return render(
@@ -17,8 +20,8 @@ function renderCard(layout?: "card" | "list") {
 
 describe("SkeletonCard", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(useReducedMotion, "useReducedMotion").mockReturnValue(false);
+    jest.restoreAllMocks();
+    mockUseReducedMotion.mockReturnValue(false);
   });
 
   it("renders the card layout by default", () => {
@@ -39,18 +42,23 @@ describe("SkeletonCard", () => {
     expect(screen.queryByTestId("skeleton-card")).toBeNull();
   });
 
-  it("shows static placeholder when reduced motion is enabled", () => {
-    jest.spyOn(useReducedMotion, "useReducedMotion").mockReturnValue(true);
+  it("shows a static placeholder when reduced motion is enabled", () => {
+    mockUseReducedMotion.mockReturnValue(true);
+    const loop = jest.spyOn(Animated, "loop");
+
     const screen = renderCard();
+
     expect(screen.getByTestId("skeleton-card")).toBeTruthy();
-    // When reduced motion is on, the component renders with static opacity
-    expect(useReducedMotion.useReducedMotion).toHaveBeenCalled();
+    expect(loop).not.toHaveBeenCalled();
   });
 
   it("animates by default when reduced motion is disabled", () => {
-    jest.spyOn(useReducedMotion, "useReducedMotion").mockReturnValue(false);
+    mockUseReducedMotion.mockReturnValue(false);
+    const loop = jest.spyOn(Animated, "loop");
+
     const screen = renderCard();
+
     expect(screen.getByTestId("skeleton-card")).toBeTruthy();
-    expect(useReducedMotion.useReducedMotion).toHaveBeenCalled();
+    expect(loop).toHaveBeenCalledTimes(1);
   });
 });

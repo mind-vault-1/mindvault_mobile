@@ -304,10 +304,11 @@ describe("WalletScreen accessibility", () => {
 
   it("displays error with alert role", async () => {
     mocked.getConnectedAccount.mockRejectedValue(new Error("WalletConnect error"));
-    const { findByText, getByLabelText } = await renderScreen();
+    const { findByText } = await renderScreen();
 
     const errorText = await findByText("WalletConnect error");
     expect(errorText.props.accessibilityRole).toBe("alert");
+    expect(errorText.props.accessibilityLiveRegion).toBe("polite");
   });
 
   it("buttons have proper accessibilityState for disabled and busy states", async () => {
@@ -317,7 +318,7 @@ describe("WalletScreen accessibility", () => {
     mocked.signXdrWithWallet.mockImplementation(
       () => new Promise(() => {}) // Never resolves to keep busy
     );
-    const { findByLabelText, getByLabelText } = await renderScreen();
+    const { findByLabelText } = await renderScreen();
 
     // Wait for the Add USDC trustline button to appear
     const addTrustlineButton = await findByLabelText("Add USDC trustline");
@@ -331,12 +332,12 @@ describe("WalletScreen accessibility", () => {
     expect(addTrustlineButton.props.accessibilityState.busy).toBe(true);
   });
 
-  it("QR code has descriptive accessibility label", async () => {
+  it("wallet address QR code has a descriptive accessibility label", async () => {
     mocked.getConnectedAccount.mockResolvedValue(null);
     mockedWallet.getPublicKey.mockResolvedValue(ADDRESS);
-    const { findByLabelText } = await renderScreen();
+    const { findByLabelText, queryByLabelText } = await renderScreen();
 
     expect(await findByLabelText("Wallet address QR code")).toBeTruthy();
-    expect(await findByLabelText("WalletConnect pairing QR code")).toBeTruthy();
+    expect(queryByLabelText("WalletConnect pairing QR code")).toBeNull();
   });
 });
