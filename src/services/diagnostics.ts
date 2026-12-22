@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { getApiBaseUrl } from "../api/resources";
 import { getApiKey } from "./secureStorage";
 import { getErrorLog } from "../utils/errorLogger";
+import { redactString } from "../utils/redact";
 
 /** Support information a user can preview and share. Never contains secrets. */
 export interface DiagnosticsReport {
@@ -54,7 +55,7 @@ export async function collectDiagnostics(): Promise<DiagnosticsReport> {
 }
 
 export function formatDiagnostics(report: DiagnosticsReport): string {
-  return [
+  return redactString([
     "=== MindVault Diagnostics ===",
     `Generated: ${report.generatedAt}`,
     `App version: ${report.appVersion}`,
@@ -67,5 +68,5 @@ export function formatDiagnostics(report: DiagnosticsReport): string {
     "",
     "=== Recent errors (redacted) ===",
     report.log || "None",
-  ].join("\n");
+  ].join("\n"));
 }
