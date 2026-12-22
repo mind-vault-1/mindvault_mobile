@@ -22,18 +22,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const collectionSchema = (value: unknown): Collection => {
   if (!isRecord(value)) throw new Error("The server returned an unexpected response.");
-  if (typeof value.id !== "string" || typeof value.title !== "string") {
+  if (
+    typeof value.id !== "string" ||
+    !value.id.trim() ||
+    typeof value.title !== "string" ||
+    !value.title.trim()
+  ) {
     throw new Error("The server returned an unexpected response.");
+  }
+  if (value.resourceIds !== undefined) {
+    if (!Array.isArray(value.resourceIds) || !value.resourceIds.every((id) => typeof id === "string")) {
+      throw new Error("The server returned an unexpected response.");
+    }
+  }
+  if (value.resources !== undefined) {
+    if (
+      !Array.isArray(value.resources) ||
+      !value.resources.every(
+        (resource) =>
+          isRecord(resource) &&
+          typeof resource.id === "string" &&
+          resource.id.trim().length > 0 &&
+          typeof resource.title === "string" &&
+          resource.title.trim().length > 0
+      )
+    ) {
+      throw new Error("The server returned an unexpected response.");
+    }
   }
   return { ...(value as unknown as Collection) };
 };
 
-function collectionsSchema(value: unknown): Collection[] {
+export function collectionsSchema(value: unknown): Collection[] {
   if (Array.isArray(value)) return value.map((item) => collectionSchema(item));
   if (isRecord(value) && Array.isArray(value.items)) {
     return value.items.map((item) => collectionSchema(item));
   }
-  return [];
+  throw new Error("The server returned an unexpected response.");
 }
 
 export async function fetchCollections(signal?: AbortSignal): Promise<Collection[]> {
