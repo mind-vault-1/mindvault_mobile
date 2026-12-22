@@ -1,4 +1,4 @@
-import { ActivityIndicator, Image } from "react-native";
+import { ActivityIndicator } from "react-native";
 import type { ComponentProps } from "react";
 import { fireEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";

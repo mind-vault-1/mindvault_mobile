@@ -864,5 +864,6 @@ describe("PublisherResourcesScreen - accessibility (#502)", () => {
 
     const delistBtn = await screen.findByLabelText("Delist selected resources");
     expect(delistBtn.props.accessibilityRole).toBe("button");
+    expect(delistBtn.props.accessibilityState).toEqual({ disabled: false });
   });
 });
