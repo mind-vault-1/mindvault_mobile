@@ -1,11 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useAppTheme } from "../theme/ThemeProvider";
 import type { ThemeColors } from "../theme";
@@ -20,7 +14,10 @@ interface HomeSectionsProps {
   /** Optional resourceId to exclude from sections (e.g., the one being viewed) */
   excludeResourceId?: string;
   /** Called when "See all" is pressed for a section */
-  onSeeAll?: (sort?: CatalogSort, filter?: { verificationStatus?: "verified" }) => void;
+  onSeeAll?: (
+    sort?: CatalogSort,
+    filter?: { verificationStatus?: "verified" },
+  ) => void;
   /** Called when a collection is opened */
   onOpenCollection?: (collectionId: string) => void;
 }
@@ -112,7 +109,11 @@ function flattenResources(payload: unknown): Resource[] {
   return [];
 }
 
-export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: HomeSectionsProps) {
+export function HomeSections({
+  excludeResourceId,
+  onSeeAll,
+  onOpenCollection,
+}: HomeSectionsProps) {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -123,7 +124,7 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
       items: [],
       loading: true,
       error: null,
-    }))
+    })),
   );
   const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionsLoading, setCollectionsLoading] = useState(true);
@@ -135,7 +136,11 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
 
       setSections((prev) => {
         const next = [...prev];
-        next[sectionIndex] = { ...next[sectionIndex], loading: true, error: null };
+        next[sectionIndex] = {
+          ...next[sectionIndex],
+          loading: true,
+          error: null,
+        };
         return next;
       });
 
@@ -157,12 +162,16 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
         const message = err instanceof Error ? err.message : "Failed to load";
         setSections((prev) => {
           const next = [...prev];
-          next[sectionIndex] = { ...next[sectionIndex], loading: false, error: message };
+          next[sectionIndex] = {
+            ...next[sectionIndex],
+            loading: false,
+            error: message,
+          };
           return next;
         });
       }
     },
-    [excludeResourceId]
+    [excludeResourceId],
   );
 
   useEffect(() => {
@@ -191,11 +200,15 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
 
   const visibleSections = useMemo(
     () => sections.filter((s) => !s.loading && s.items.length > 0 && !s.error),
-    [sections]
+    [sections],
   );
 
-  const showCollections = collectionsLoading || collections.length > 0;
-  if (visibleSections.length === 0 && sections.every((s) => !s.loading) && !showCollections) {
+  const showCollections = !collectionsLoading && collections.length > 0;
+  if (
+    visibleSections.length === 0 &&
+    sections.every((s) => !s.loading) &&
+    !showCollections
+  ) {
     return null;
   }
 
@@ -232,7 +245,15 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>{config.title}</Text>
               <Pressable
-                onPress={() => onSeeAll?.(config.sort, "verificationStatus" in config.params && config.params.verificationStatus ? { verificationStatus: config.params.verificationStatus } : undefined)}
+                onPress={() =>
+                  onSeeAll?.(
+                    config.sort,
+                    "verificationStatus" in config.params &&
+                      config.params.verificationStatus
+                      ? { verificationStatus: config.params.verificationStatus }
+                      : undefined,
+                  )
+                }
                 style={styles.seeAllButton}
                 accessibilityRole="button"
                 accessibilityLabel={`See all ${config.title.toLowerCase()} resources`}
@@ -255,7 +276,9 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
                   <ResourceCard resource={item} onCopyUrl={() => {}} />
                 </Pressable>
               )}
-              ItemSeparatorComponent={() => <View style={{ width: spacing.md }} />}
+              ItemSeparatorComponent={() => (
+                <View style={{ width: spacing.md }} />
+              )}
             />
           </View>
         );
@@ -290,14 +313,51 @@ export function HomeSections({ excludeResourceId, onSeeAll, onOpenCollection }: 
                 onPress={() => onOpenCollection?.(item.id)}
                 accessibilityRole="button"
                 accessibilityLabel={`Open collection ${item.title}`}
-                style={{ width: 260, padding: spacing.md, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 6 }}
+                accessibilityHint={`${item.resources?.length ?? item.resourceIds?.length ?? 0} resources`}
+                style={{
+                  width: 260,
+                  padding: spacing.md,
+                  borderRadius: 12,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  gap: 6,
+                }}
               >
-                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }} numberOfLines={1}>{item.title}</Text>
-                {item.description ? <Text style={{ fontSize: 13, color: colors.textMuted }} numberOfLines={2}>{item.description}</Text> : null}
-                <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600" }}>{(item.resources?.length ?? item.resourceIds?.length ?? 0)} resources</Text>
+                <Text
+                  style={{
+                    fontSize: 16,
+                    fontWeight: "700",
+                    color: colors.text,
+                    marginBottom: 4,
+                  }}
+                  numberOfLines={2}
+                >
+                  {item.title}
+                </Text>
+                {item.description ? (
+                  <Text
+                    style={{ fontSize: 13, color: colors.textMuted }}
+                    numberOfLines={2}
+                  >
+                    {item.description}
+                  </Text>
+                ) : null}
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: colors.primary,
+                    fontWeight: "600",
+                  }}
+                >
+                  {item.resources?.length ?? item.resourceIds?.length ?? 0}{" "}
+                  resources
+                </Text>
               </Pressable>
             )}
-            ItemSeparatorComponent={() => <View style={{ width: spacing.md }} />}
+            ItemSeparatorComponent={() => (
+              <View style={{ width: spacing.md }} />
+            )}
           />
         </View>
       ) : null}
