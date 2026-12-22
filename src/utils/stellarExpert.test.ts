@@ -36,6 +36,23 @@ describe("stellarExpert URL helpers", () => {
       "https://stellar.expert/explorer/testnet/tx/abc123"
     );
   });
+
+  it("uses the correct network path for testnet and mainnet", () => {
+    expect(stellarExpertTxUrl({ txHash: "tx", network: "testnet" })).toContain("/explorer/testnet/tx/tx");
+    expect(stellarExpertAccountUrl({ accountId: "GA", network: "mainnet" })).toContain(
+      "/explorer/public/account/GA"
+    );
+  });
+
+  it("uses a custom explorer URL", () => {
+    expect(
+      stellarExpertTxUrl({
+        txHash: "tx",
+        network: "testnet",
+        explorerUrl: "https://explorer.example/",
+      })
+    ).toBe("https://explorer.example/explorer/testnet/tx/tx");
+  });
 });
 
 describe("openExternalUrl", () => {
@@ -79,6 +96,15 @@ describe("openExternalUrl", () => {
 
     await expect(openExternalUrl(url)).rejects.toThrow("Cannot open URL");
     expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("falls back when the in-app browser reports that it did not open", async () => {
+    openBrowser.mockResolvedValueOnce({ type: "cancelled" });
+
+    await openExternalUrl(url);
+
+    expect(canOpen).toHaveBeenCalledWith(url);
+    expect(openURL).toHaveBeenCalledWith(url);
   });
 
   it("sends non-http(s) schemes straight to Linking", async () => {
