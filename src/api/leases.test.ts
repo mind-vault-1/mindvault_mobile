@@ -42,6 +42,17 @@ describe("quoteLease", () => {
 
     await expect(quoteLease("missing", 0)).rejects.toThrow("Resource not found");
   });
+
+  it("returns a clear error when quote response is missing", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    });
+    global.fetch = fetchMock as unknown as typeof global.fetch;
+
+    await expect(quoteLease("res-123", 0)).rejects.toThrow();
+  });
 });
 
 describe("leaseTierLabel", () => {
@@ -93,6 +104,27 @@ describe("fetchLeaseStatus", () => {
     });
 
     const status = await fetchLeaseStatus("res-2");
+    expect(status.hasActiveLease).toBe(false);
+    expect(status.state).toBe("None");
+  });
+
+  it("treats a failed status request as no active lease", async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error("Network error"));
+
+    const status = await fetchLeaseStatus("res-3");
+    expect(status.hasActiveLease).toBe(false);
+    expect(status.state).toBe("None");
+    expect(status.expiresAt).toBeNull();
+  });
+
+  it("returns None state when response has no valid data", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    });
+
+    const status = await fetchLeaseStatus("res-4");
     expect(status.hasActiveLease).toBe(false);
     expect(status.state).toBe("None");
   });

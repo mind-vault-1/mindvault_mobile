@@ -42,3 +42,42 @@ Every suppression needs a line in the table below with a reason and a review dat
 
 Report a vulnerability privately through GitHub's "Report a vulnerability"
 button on the repository's Security tab, not in a public issue.
+
+## Backup and recovery
+
+MindVault supports two types of wallets:
+- **Connected wallet**: Uses WalletConnect to connect to an external wallet app (e.g., LOBSTR). Your secret key stays in the external wallet.
+- **Local wallet**: Created or imported directly in MindVault. The secret key is stored locally on your device.
+
+### How to back up a local wallet
+
+Before wiping or uninstalling the app, you must back up your local wallet's secret key:
+
+1. Go to the **Receive** section of the Wallet screen
+2. Tap **Import wallet** (or create a new wallet first if needed)
+3. Enter your secret key to import it
+4. **Write down or copy** the secret key and store it securely
+
+**Important**: The app cannot recover a lost secret key. If you lose it, you lose access to the funds.
+
+### How to restore a wallet on a new device
+
+To restore a local wallet on a new device:
+
+1. Install MindVault on the new device
+2. Go to the **Receive** section
+3. Tap **Import wallet**
+4. Enter your backed-up secret key
+5. Your wallet will be restored with the same address
+
+For a connected wallet, simply reconnect using WalletConnect from the new device.
+
+### How to wipe a wallet
+
+To permanently remove a local wallet, API key, and WalletConnect sessions from your device:
+
+1. Go to the **Wipe wallet** section on the Wallet screen
+2. Type **WIPE** in the confirmation field
+3. Tap **Erase everything**
+
+This will securely delete all stored secrets from this device. This action cannot be undone.

@@ -439,7 +439,7 @@ export function WalletScreen() {
                   </View>
                 ) : null}
                 {balanceError ? (
-                  <Text style={styles.error} accessibilityRole="alert">
+                  <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {balanceError}
                   </Text>
                 ) : null}
@@ -569,7 +569,7 @@ export function WalletScreen() {
           </View>
         ) : null}
         {error ? (
-          <Text style={styles.error} accessibilityRole="alert">
+          <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {error}
           </Text>
         ) : null}
