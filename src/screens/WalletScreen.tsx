@@ -376,7 +376,7 @@ export function WalletScreen() {
                 disabled={status === "connecting"}
                 style={[shared.button, shared.primaryButton, styles.action]}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: status === "connecting" }}
+                accessibilityState={{ disabled: status === "connecting", busy: status === "connecting" }}
                 accessibilityLabel="Connect wallet"
               >
                 <Text style={[shared.buttonText, shared.primaryButtonText]}>
@@ -439,7 +439,7 @@ export function WalletScreen() {
                   </View>
                 ) : null}
                 {balanceError ? (
-                  <Text style={styles.error} accessibilityRole="alert">
+                  <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {balanceError}
                   </Text>
                 ) : null}
@@ -549,6 +549,7 @@ export function WalletScreen() {
                   disabled={wiping}
                   accessibilityRole="button"
                   accessibilityLabel="Cancel wipe"
+                  accessibilityState={{ disabled: wiping }}
                   style={styles.action}
                 >
                   <Text style={[shared.buttonText, { color: colors.textMuted }]}>Cancel</Text>
@@ -569,7 +570,7 @@ export function WalletScreen() {
           </View>
         ) : null}
         {error ? (
-          <Text style={styles.error} accessibilityRole="alert">
+          <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {error}
           </Text>
         ) : null}

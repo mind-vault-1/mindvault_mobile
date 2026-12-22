@@ -35,6 +35,11 @@ and no network request is made.
 The Wallet screen (Settings → Manage Wallet) shows the connected account and
 the Connect / Disconnect actions.
 
+## Backup and recovery
+
+See [SECURITY.md](SECURITY.md#backup-and-recovery) for how to back up, restore,
+or wipe a local wallet.
+
 ## Testing
 
 Unit tests mock `@walletconnect/sign-client`; no relay or wallet is needed. A

@@ -101,8 +101,20 @@ export async function quoteLease(resourceId: string, tier: LeaseTier): Promise<L
     throw new Error(message);
   }
 
-  const data = (await res.json()) as LeaseQuote & { price: string | number };
-  return { ...data, price: String(data.price) };
+  const raw: unknown = await res.json();
+  if (!raw || typeof raw !== "object") {
+    throw new Error("The server returned an unexpected response.");
+  }
+  const data = raw as Partial<LeaseQuote> & { price?: string | number };
+  if (
+    typeof data.resourceId !== "string" ||
+    typeof data.tier !== "number" ||
+    typeof data.creator !== "string" ||
+    (typeof data.price !== "string" && typeof data.price !== "number")
+  ) {
+    throw new Error("The server returned an unexpected response.");
+  }
+  return { ...(data as LeaseQuote), price: String(data.price) };
 }
 
 /** Buys a lease: (1) transfers USDC to creator, (2) calls buy_lease on registry. */

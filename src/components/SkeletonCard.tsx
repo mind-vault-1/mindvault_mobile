@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Animated, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useAppTheme } from "../theme/ThemeProvider";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { ThemeColors } from "../theme";
 
 function createStyles(colors: ThemeColors) {
@@ -55,18 +56,26 @@ export function SkeletonCard({ layout = "card" }: SkeletonCardProps = {}) {
   const { colors, shared } = useAppTheme();
   const { fontScale } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const opacity = useRef(new Animated.Value(0.6)).current;
+  const animatedOpacity = useRef(new Animated.Value(0.6)).current;
+  const reducedMotion = useReducedMotion();
+
+  // When reduced motion is enabled, use static opacity to avoid animation
+  const opacity = reducedMotion ? 0.6 : animatedOpacity;
 
   useEffect(() => {
+    if (reducedMotion) {
+      // When reduced motion is enabled, don't animate
+      return;
+    }
     const anim = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 600, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.4, duration: 600, useNativeDriver: true }),
+        Animated.timing(animatedOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(animatedOpacity, { toValue: 0.4, duration: 600, useNativeDriver: true }),
       ])
     );
     anim.start();
     return () => anim.stop();
-  }, [opacity]);
+  }, [animatedOpacity, reducedMotion]);
 
   if (layout === "list") {
     return (

@@ -292,3 +292,52 @@ describe("WalletScreen receive and balances", () => {
     expect(await screen.findByLabelText(`Wallet address ${ADDRESS}`)).toBeTruthy();
   });
 });
+
+describe("WalletScreen accessibility", () => {
+  it("shows loading state with proper accessibility label", async () => {
+    mocked.getConnectedAccount.mockImplementation(
+      () => new Promise(() => {}) // Never resolves to keep loading
+    );
+    const { getByLabelText } = await renderScreen();
+    expect(getByLabelText("Loading wallet")).toBeTruthy();
+  });
+
+  it("displays error with alert role", async () => {
+    mocked.getConnectedAccount.mockRejectedValue(new Error("WalletConnect error"));
+    const { findByText } = await renderScreen();
+
+    const errorText = await findByText("WalletConnect error");
+    expect(errorText.props.accessibilityRole).toBe("alert");
+    expect(errorText.props.accessibilityLiveRegion).toBe("polite");
+  });
+
+  it("buttons have proper accessibilityState for disabled and busy states", async () => {
+    mocked.getConnectedAccount.mockResolvedValue(account);
+    mockedHorizon.hasUsdcTrustline.mockResolvedValue(false);
+    mockedHorizon.buildAddUsdcTrustlineXdr.mockResolvedValue("unsigned-xdr");
+    mocked.signXdrWithWallet.mockImplementation(
+      () => new Promise(() => {}) // Never resolves to keep busy
+    );
+    const { findByLabelText } = await renderScreen();
+
+    // Wait for the Add USDC trustline button to appear
+    const addTrustlineButton = await findByLabelText("Add USDC trustline");
+
+    // Press to trigger the busy state
+    await act(async () => {
+      fireEvent.press(addTrustlineButton);
+    });
+
+    // The button should show busy state
+    expect(addTrustlineButton.props.accessibilityState.busy).toBe(true);
+  });
+
+  it("wallet address QR code has a descriptive accessibility label", async () => {
+    mocked.getConnectedAccount.mockResolvedValue(null);
+    mockedWallet.getPublicKey.mockResolvedValue(ADDRESS);
+    const { findByLabelText, queryByLabelText } = await renderScreen();
+
+    expect(await findByLabelText("Wallet address QR code")).toBeTruthy();
+    expect(queryByLabelText("WalletConnect pairing QR code")).toBeNull();
+  });
+});
