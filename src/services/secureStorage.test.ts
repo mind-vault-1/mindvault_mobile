@@ -116,6 +116,36 @@ describe("storeApiKey", () => {
   });
 });
 
+describe("getApiKey biometric outcomes", () => {
+  it("skips the prompt entirely when the lock is off", async () => {
+    mockStore(false);
+    await getApiKey();
+    expect(auth.authenticateAsync).not.toHaveBeenCalled();
+  });
+
+  it("throws a safe error when biometrics fail mid-prompt", async () => {
+    mockStore(true);
+    auth.authenticateAsync.mockRejectedValue(new Error("hardware_failure"));
+    const err = await getApiKey().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SecureStorageError);
+    expect((err as SecureStorageError).message).not.toContain("hardware_failure");
+  });
+
+  it("throws when biometrics are cancelled by the user", async () => {
+    mockStore(true);
+    auth.authenticateAsync.mockResolvedValue({ success: false, error: "user_cancel" } as any);
+    await expect(getApiKey()).rejects.toBeInstanceOf(SecureStorageError);
+  });
+
+  it("bypasses the prompt when biometrics become unavailable after lock was set", async () => {
+    mockStore(true);
+    auth.hasHardwareAsync.mockResolvedValue(false);
+    auth.isEnrolledAsync.mockResolvedValue(false);
+    await expect(getApiKey()).resolves.toBe("secret-key");
+    expect(auth.authenticateAsync).not.toHaveBeenCalled();
+  });
+});
+
 
 describe("secure storage failure handling", () => {
   it("uses a fixed error when saving the API key fails", async () => {
