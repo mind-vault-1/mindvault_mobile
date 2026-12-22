@@ -65,7 +65,11 @@ const PublisherResourceRow = memo(function PublisherResourceRow({ item, styles, 
       onLongPress={() => bulkSelection.toggle(item.id)}
       delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={t("publisher.bulkActionsFor", { title: item.title })}
+      accessibilityLabel={t("publisher.rowLabel", {
+        title: item.title,
+        verificationStatus: item.verificationStatus,
+        onchainStatus: item.onchainStatus === "none" ? "not on-chain" : item.onchainStatus,
+      })}
       accessibilityHint={t("publisher.bulkSelectHint")}
     >
       <View style={styles.selectionRow}>
