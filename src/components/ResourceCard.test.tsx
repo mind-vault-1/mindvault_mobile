@@ -9,13 +9,21 @@ import { renderWithProviders } from "../test-utils";
 import { act } from "@testing-library/react-native";
 import { resetFavoritesForTests } from "../services/favorites";
 import { shareResource } from "../utils/shareResource";
-import { getResourceThumbnailUri, ResourceCard } from "./ResourceCard";
+import { prefetchImage, resetImageCache, rememberImage } from "../utils/imageCache";
+import { getResourceThumbnailUri, ResourceCard, ResourceThumbnail } from "./ResourceCard";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("../utils/shareResource", () => ({ shareResource: jest.fn() }));
+jest.mock("../utils/imageCache", () => ({
+  isImageCached: jest.fn(() => false),
+  rememberImage: jest.fn(),
+  prefetchImage: jest.fn().mockResolvedValue(true),
+  resetImageCache: jest.fn(),
+}));
 
 const mockedClipboard = Clipboard.setStringAsync as jest.Mock;
 const mockedShare = shareResource as jest.Mock;
+const mockedPrefetch = prefetchImage as jest.Mock;
 
 const base: Resource = {
   id: "res-1",
@@ -103,6 +111,56 @@ describe("getResourceThumbnailUri", () => {
     expect(getResourceThumbnailUri({ ...base, mimeType: "IMAGE/JPEG" })).toBe(
       `${getApiBaseUrl()}/resources/res-1/thumbnail`
     );
+  });
+});
+
+describe("prefetch", () => {
+  const thumbUri = "https://cdn.example.test/prefetch-thumb.png";
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedPrefetch.mockResolvedValue(true);
+    (resetImageCache as jest.Mock)();
+  });
+
+  it("calls prefetchImage once when the card mounts with a thumbnail URI", async () => {
+    renderWithProviders(
+      <ResourceThumbnail uri={thumbUri} title="Test" resourceType="file" />
+    );
+
+    await waitFor(() => {
+      expect(mockedPrefetch).toHaveBeenCalledTimes(1);
+      expect(mockedPrefetch).toHaveBeenCalledWith(thumbUri);
+    });
+  });
+
+  it("does not throw or block rendering when prefetch fails", async () => {
+    mockedPrefetch.mockResolvedValue(false);
+
+    expect(() =>
+      renderWithProviders(
+        <ResourceThumbnail uri={thumbUri} title="Test" resourceType="file" />
+      )
+    ).not.toThrow();
+
+    await waitFor(() => expect(mockedPrefetch).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders immediately without a spinner when the image is already cached", async () => {
+    (rememberImage as jest.Mock).mockImplementationOnce(() => {});
+    // Simulate a cached image by making isImageCached return true for this URI
+    const { isImageCached } = require("../utils/imageCache");
+    (isImageCached as jest.Mock).mockReturnValue(true);
+
+    const screen = renderWithProviders(
+      <ResourceThumbnail uri={thumbUri} title="Cached Doc" resourceType="file" />
+    );
+
+    expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    expect(screen.getByLabelText("Thumbnail of Cached Doc")).toBeTruthy();
+
+    // reset mock
+    (isImageCached as jest.Mock).mockReturnValue(false);
   });
 });
 
