@@ -2,9 +2,13 @@ import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { Keypair, Networks, TransactionBuilder, Operation, Asset, Account } from "@stellar/stellar-sdk";
 
+import { appendAuditLogEntry } from "./auditLog";
 import { generateWallet, getPublicKey, importWallet, sign, signWithBiometrics, wipe } from "./wallet";
 
 jest.unmock("@stellar/stellar-sdk");
+jest.mock("./auditLog", () => ({
+  appendAuditLogEntry: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(),
@@ -19,6 +23,7 @@ jest.mock("expo-local-authentication", () => ({
 
 const store = SecureStore as jest.Mocked<typeof SecureStore>;
 const localAuth = LocalAuthentication as jest.Mocked<typeof LocalAuthentication>;
+const mockAppendAuditLogEntry = appendAuditLogEntry as jest.MockedFunction<typeof appendAuditLogEntry>;
 const walletSecretKey = "mindvault_wallet_secret";
 const walletPublicKey = "mindvault_wallet_public";
 
@@ -30,6 +35,7 @@ beforeEach(() => {
   localAuth.hasHardwareAsync.mockResolvedValue(true);
   localAuth.isEnrolledAsync.mockResolvedValue(true);
   localAuth.authenticateAsync.mockResolvedValue({ success: true });
+  mockAppendAuditLogEntry.mockResolvedValue(undefined);
 });
 
 describe("wallet service", () => {
@@ -64,6 +70,17 @@ describe("wallet service", () => {
     await wipe();
     expect(store.deleteItemAsync).toHaveBeenCalledWith(walletSecretKey);
     expect(store.deleteItemAsync).toHaveBeenCalledWith(walletPublicKey);
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("wallet_wipe", "success");
+  });
+
+  it("records a failed wipe and rethrows", async () => {
+    store.deleteItemAsync.mockRejectedValueOnce(new Error("keychain unavailable"));
+
+    await expect(wipe()).rejects.toThrow("keychain unavailable");
+
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("wallet_wipe", "failure", {
+      errorMessage: "keychain unavailable",
+    });
   });
 
   it("signs XDR with the stored key without exposing the secret", async () => {
@@ -83,6 +100,10 @@ describe("wallet service", () => {
     const signed = await sign(transaction.toXDR(), Networks.TESTNET);
     expect(signed).not.toBe(transaction.toXDR());
     expect(signed).not.toContain(keypair.secret());
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("signing", "success");
+    const audit = JSON.stringify(mockAppendAuditLogEntry.mock.calls);
+    expect(audit).not.toContain(keypair.secret());
+    expect(audit).not.toContain(signed);
   });
 
   it("requires biometric confirmation before signing with the stored wallet", async () => {
@@ -104,6 +125,7 @@ describe("wallet service", () => {
     expect(localAuth.authenticateAsync).toHaveBeenCalledTimes(1);
     expect(signed).not.toBe(transaction.toXDR());
     expect(signed).not.toContain(keypair.secret());
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("signing", "success");
   });
 
   it("does not sign when biometric confirmation fails", async () => {
@@ -121,10 +143,22 @@ describe("wallet service", () => {
       "Biometric authentication was not completed."
     );
     expect(store.getItemAsync).not.toHaveBeenCalledWith(walletSecretKey);
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("signing", "failure", {
+      errorMessage: "Biometric authentication was not completed.",
+    });
   });
 
-  it("rejects invalid XDR with a safe message", async () => {
-    store.getItemAsync.mockImplementation(async (key) => key === walletSecretKey ? Keypair.random().secret() : null);
+  it("rejects invalid XDR with a safe message and records the failure", async () => {
+    const secret = Keypair.random().secret();
+    store.getItemAsync.mockImplementation(async (key) => key === walletSecretKey ? secret : null);
+
     await expect(sign("not-xdr", Networks.TESTNET)).rejects.toThrow("Unable to sign this Stellar transaction.");
+
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("signing", "failure", {
+      errorMessage: "Unable to sign this Stellar transaction.",
+    });
+    const audit = JSON.stringify(mockAppendAuditLogEntry.mock.calls);
+    expect(audit).not.toContain(secret);
+    expect(audit).not.toContain("not-xdr");
   });
 });

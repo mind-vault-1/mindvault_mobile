@@ -2,11 +2,17 @@ import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 
+import { appendAuditLogEntry } from "./auditLog";
 import { isBiometricAvailable, isBiometricLockEnabled } from "./secureStorage";
 import { validateStellarSecret } from "../utils/validateStellarSecret";
 
 const SECRET_KEY = "mindvault_wallet_secret";
 const PUBLIC_KEY = "mindvault_wallet_public";
+
+function safeErrorMessage(error: unknown, fallback: string, secret?: string): string {
+  const message = error instanceof Error && error.message ? error.message : fallback;
+  return secret ? message.split(secret).join("[redacted]") : message;
+}
 
 /** Creates a wallet, storing its secret only in the device's SecureStore. */
 export async function generateWallet(): Promise<string> {
@@ -89,43 +95,71 @@ function signWithSecret(xdr: string, passphrase: string, secret: string): string
  * returned from this module or sent over the network.
  */
 export async function sign(xdr: string, passphrase: string): Promise<string> {
-  if (!xdr.trim() || !passphrase.trim()) {
-    throw new Error("Transaction XDR and network passphrase are required.");
-  }
+  let secret: string | undefined;
+  try {
+    if (!xdr.trim() || !passphrase.trim()) {
+      throw new Error("Transaction XDR and network passphrase are required.");
+    }
 
-  const secret = await unlockSecret();
-  return signWithSecret(xdr, passphrase, secret);
+    secret = await unlockSecret();
+    const signed = signWithSecret(xdr, passphrase, secret);
+    await appendAuditLogEntry("signing", "success");
+    return signed;
+  } catch (error) {
+    await appendAuditLogEntry("signing", "failure", {
+      errorMessage: safeErrorMessage(error, "Unable to sign this Stellar transaction.", secret),
+    });
+    throw error;
+  }
 }
 
 /** Signs with the stored wallet after an explicit biometric confirmation. */
 export async function signWithBiometrics(xdr: string, passphrase: string): Promise<string> {
-  if (!xdr.trim() || !passphrase.trim()) {
-    throw new Error("Transaction XDR and network passphrase are required.");
-  }
-  if (!(await isBiometricAvailable())) {
-    throw new Error("Biometric authentication is unavailable for this wallet.");
-  }
-
-  let result: LocalAuthentication.LocalAuthenticationResult;
+  let secret: string | undefined;
   try {
-    result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Confirm signing with your Stellar wallet",
-    });
-  } catch {
-    throw new Error("Biometric authentication failed.");
-  }
-  if (!result.success) {
-    throw new Error("Biometric authentication was not completed.");
-  }
+    if (!xdr.trim() || !passphrase.trim()) {
+      throw new Error("Transaction XDR and network passphrase are required.");
+    }
+    if (!(await isBiometricAvailable())) {
+      throw new Error("Biometric authentication is unavailable for this wallet.");
+    }
 
-  const secret = await readSecret();
-  return signWithSecret(xdr, passphrase, secret);
+    let result: LocalAuthentication.LocalAuthenticationResult;
+    try {
+      result = await LocalAuthentication.authenticateAsync({
+        promptMessage: "Confirm signing with your Stellar wallet",
+      });
+    } catch {
+      throw new Error("Biometric authentication failed.");
+    }
+    if (!result.success) {
+      throw new Error("Biometric authentication was not completed.");
+    }
+
+    secret = await readSecret();
+    const signed = signWithSecret(xdr, passphrase, secret);
+    await appendAuditLogEntry("signing", "success");
+    return signed;
+  } catch (error) {
+    await appendAuditLogEntry("signing", "failure", {
+      errorMessage: safeErrorMessage(error, "Unable to sign this Stellar transaction.", secret),
+    });
+    throw error;
+  }
 }
 
 /** Permanently removes the local wallet keypair. */
 export async function wipe(): Promise<void> {
-  await Promise.all([
-    SecureStore.deleteItemAsync(SECRET_KEY),
-    SecureStore.deleteItemAsync(PUBLIC_KEY),
-  ]);
+  try {
+    await Promise.all([
+      SecureStore.deleteItemAsync(SECRET_KEY),
+      SecureStore.deleteItemAsync(PUBLIC_KEY),
+    ]);
+    await appendAuditLogEntry("wallet_wipe", "success");
+  } catch (error) {
+    await appendAuditLogEntry("wallet_wipe", "failure", {
+      errorMessage: safeErrorMessage(error, "Unable to wipe the local wallet."),
+    });
+    throw error;
+  }
 }

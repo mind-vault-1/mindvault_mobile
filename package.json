@@ -14,7 +14,8 @@
     "test": "jest",
     "test:mutation": "stryker run stryker.conf.json",
     "contract:check": "node --experimental-strip-types scripts/check-contract.ts",
-    "contract:update": "node --experimental-strip-types scripts/check-contract.ts --update"
+    "contract:update": "node --experimental-strip-types scripts/check-contract.ts --update",
+    "check:tests": "node --experimental-strip-types scripts/check-tested-files.ts"
   },
   "dependencies": {
     "@expo/metro-runtime": "~5.0.5",
