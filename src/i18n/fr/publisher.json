@@ -51,6 +51,7 @@
   "publisher.logout": "Déconnexion",
   "publisher.bulkActionsFor": "Actions groupées pour {title}",
   "publisher.bulkSelectHint": "Appui long pour sélectionner ou désélectionner pour les actions groupées",
+  "publisher.rowLabel": "{title}, vérification\u00a0: {verificationStatus}, on-chain\u00a0: {onchainStatus}",
   "publisher.selectTitle": "Sélectionner {title}",
   "publisher.selected": "Sélectionnée",
   "publisher.select": "Sélectionner",

@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -13,7 +13,7 @@ import { getApiBaseUrl } from "../api/resources";
 import type { Resource } from "../types";
 import { getResourceTypeLabel } from "../types";
 import type { CatalogLayout } from "../hooks/useLayout";
-import { isImageCached, rememberImage } from "../utils/imageCache";
+import { isImageCached, prefetchImage, rememberImage } from "../utils/imageCache";
 import { shareResource } from "../utils/shareResource";
 import { hapticImpact } from "../utils/haptics";
 import { useFavorite } from "../services/favorites";
@@ -102,6 +102,13 @@ export function ResourceThumbnail({
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">(() =>
     isImageCached(uri) ? "loaded" : "loading"
   );
+
+  // Warm the native image cache as soon as this card is visible. The call is
+  // fire-and-forget: a failed prefetch is silently swallowed so it never
+  // blocks rendering.
+  useEffect(() => {
+    void prefetchImage(uri);
+  }, [uri]);
 
   if (status === "failed") {
     return (

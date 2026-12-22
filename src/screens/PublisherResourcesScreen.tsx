@@ -65,7 +65,11 @@ const PublisherResourceRow = memo(function PublisherResourceRow({ item, styles, 
       onLongPress={() => bulkSelection.toggle(item.id)}
       delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={t("publisher.bulkActionsFor", { title: item.title })}
+      accessibilityLabel={t("publisher.rowLabel", {
+        title: item.title,
+        verificationStatus: item.verificationStatus,
+        onchainStatus: item.onchainStatus === "none" ? "not on-chain" : item.onchainStatus,
+      })}
       accessibilityHint={t("publisher.bulkSelectHint")}
     >
       <View style={styles.selectionRow}>
@@ -1280,6 +1284,7 @@ export function PublisherResourcesScreen() {
                     style={styles.bulkButton}
                     accessibilityRole="button"
                     accessibilityLabel={t("publisher.setPriceSelectedLabel")}
+                    accessibilityState={{ disabled: bulkBusy }}
                   >
                     <Text style={styles.bulkButtonText}>{t("publisher.setPrice")}</Text>
                   </Pressable>
@@ -1289,6 +1294,7 @@ export function PublisherResourcesScreen() {
                     style={[styles.bulkButton, styles.bulkDangerButton]}
                     accessibilityRole="button"
                     accessibilityLabel={t("publisher.delistSelectedLabel")}
+                    accessibilityState={{ disabled: bulkBusy }}
                   >
                     <Text style={[styles.bulkButtonText, { color: colors.danger }]}>
                       {t("publisher.delist")}
@@ -1300,6 +1306,7 @@ export function PublisherResourcesScreen() {
                     style={styles.bulkButton}
                     accessibilityRole="button"
                     accessibilityLabel={t("publisher.clearSelectionLabel")}
+                    accessibilityState={{ disabled: bulkBusy }}
                   >
                     <Text style={styles.bulkButtonText}>{t("publisher.clearSelection")}</Text>
                   </Pressable>

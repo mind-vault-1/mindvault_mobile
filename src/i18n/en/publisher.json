@@ -51,6 +51,7 @@
   "publisher.logout": "Logout",
   "publisher.bulkActionsFor": "Bulk actions for {title}",
   "publisher.bulkSelectHint": "Long-press to toggle selection for bulk actions",
+  "publisher.rowLabel": "{title}, verification: {verificationStatus}, on-chain: {onchainStatus}",
   "publisher.selectTitle": "Select {title}",
   "publisher.selected": "Selected",
   "publisher.select": "Select",

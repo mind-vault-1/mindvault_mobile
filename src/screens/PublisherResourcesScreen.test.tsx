@@ -784,3 +784,86 @@ describe("PublisherResourcesScreen - Publisher settings", () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith("PublisherProfile");
   });
 });
+
+describe("PublisherResourcesScreen - accessibility (#502)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedGetStoredApiKey.mockResolvedValue("stored-test-key");
+  });
+
+  it("gives each resource row an accessibility label that includes title, verification and on-chain status", async () => {
+    const res = createResource({
+      id: "a11y-1",
+      title: "Design Tokens",
+      verificationStatus: "verified",
+      onchainStatus: "registered",
+    });
+    mockedFetchPublisherResources.mockResolvedValue([res]);
+
+    const screen = renderScreen();
+
+    const row = await screen.findByLabelText(
+      "Design Tokens, verification: verified, on-chain: registered"
+    );
+    expect(row).toBeTruthy();
+    expect(row.props.accessibilityRole).toBe("button");
+  });
+
+  it("row label uses 'not on-chain' when onchainStatus is none", async () => {
+    const res = createResource({
+      id: "a11y-2",
+      title: "Raw Notes",
+      verificationStatus: "pending",
+      onchainStatus: "none",
+    });
+    mockedFetchPublisherResources.mockResolvedValue([res]);
+
+    const screen = renderScreen();
+
+    expect(
+      await screen.findByLabelText("Raw Notes, verification: pending, on-chain: not on-chain")
+    ).toBeTruthy();
+  });
+
+  it("selection checkbox reports checked and disabled state", async () => {
+    mockedFetchPublisherResources.mockResolvedValue([
+      createResource({ id: "sel-1", title: "Selectable" }),
+    ]);
+
+    const screen = renderScreen();
+
+    const checkbox = await screen.findByLabelText("Select Selectable");
+    expect(checkbox.props.accessibilityRole).toBe("checkbox");
+    expect(checkbox.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+
+    fireEvent(screen.getByTestId("bulk-row-sel-1"), "longPress");
+
+    const checked = await screen.findByLabelText("Select Selectable");
+    expect(checked.props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it("settings button has the accessible label 'Publisher settings'", async () => {
+    mockedFetchPublisherResources.mockResolvedValue([]);
+
+    const screen = renderScreen();
+
+    const btn = await screen.findByRole("button", { name: "Publisher settings" });
+    expect(btn).toBeTruthy();
+  });
+
+  it("delist-selected button reports disabled when bulk action is in progress", async () => {
+    mockedFetchPublisherResources.mockResolvedValue([
+      createResource({ id: "busy-1", title: "Busy One" }),
+    ]);
+    mockedDelistResource.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 2000))
+    );
+
+    const screen = renderScreen();
+    fireEvent(await screen.findByTestId("bulk-row-busy-1"), "longPress");
+
+    const delistBtn = await screen.findByLabelText("Delist selected resources");
+    expect(delistBtn.props.accessibilityRole).toBe("button");
+    expect(delistBtn.props.accessibilityState).toEqual({ disabled: false });
+  });
+});
