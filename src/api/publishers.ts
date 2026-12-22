@@ -1,5 +1,6 @@
 import { ApiError, request } from "./client";
 import { getApiBaseUrl } from "./resources";
+import { appendAuditLogEntry } from "../services/auditLog";
 import { clearApiKey, getApiKey, storeApiKey } from "../services/secureStorage";
 import { signedRequestHeaders } from "../utils/requestSignature";
 import type { Resource } from "../types";
@@ -161,6 +162,18 @@ function redact(message: string, key: string): string {
   return message.split(key).join("[redacted]");
 }
 
+function safeErrorMessage(
+  error: unknown,
+  fallback: string,
+  ...secrets: (string | null | undefined)[]
+): string {
+  let message = error instanceof Error && error.message ? error.message : fallback;
+  for (const secret of secrets) {
+    if (secret) message = redact(message, secret);
+  }
+  return message;
+}
+
 type PublisherRequestError = Error & { status?: number };
 
 function taggedError(message: string, status?: number): PublisherRequestError {
@@ -283,8 +296,19 @@ export async function registerPublisher(
  * for the caller to report.
  */
 export async function rotateApiKey(): Promise<string> {
-  const currentKey = await getApiKey();
+  let currentKey: string | null;
+  try {
+    currentKey = await getApiKey();
+  } catch (error) {
+    await appendAuditLogEntry("key_rotation", "failure", {
+      errorMessage: safeErrorMessage(error, "Failed to read API key"),
+    });
+    throw error;
+  }
   if (!currentKey) {
+    await appendAuditLogEntry("key_rotation", "failure", {
+      errorMessage: "No API key configured",
+    });
     throw new Error("No API key configured");
   }
 
@@ -300,13 +324,26 @@ export async function rotateApiKey(): Promise<string> {
   } catch (error) {
     // Only a malformed/unparseable response should be rewritten. Network,
     // timeout and HTTP errors from the central client must keep their message.
-    if (error instanceof ApiError) throw error;
-    const status = (error as PublisherRequestError | null)?.status;
-    if (status !== undefined) throw error;
-    throw new Error("Server did not return a new API key.");
+    const failure =
+      error instanceof ApiError || (error as PublisherRequestError | null)?.status !== undefined
+        ? error
+        : new Error("Server did not return a new API key.");
+    await appendAuditLogEntry("key_rotation", "failure", {
+      errorMessage: safeErrorMessage(failure, "Failed to rotate API key", currentKey),
+    });
+    throw failure;
   }
 
-  await storeApiKey(newKey);
+  try {
+    await storeApiKey(newKey);
+  } catch (error) {
+    await appendAuditLogEntry("key_rotation", "failure", {
+      errorMessage: safeErrorMessage(error, "Failed to save API key", currentKey, newKey),
+    });
+    throw error;
+  }
+
+  await appendAuditLogEntry("key_rotation", "success");
   return newKey;
 }
 
@@ -316,8 +353,19 @@ export async function rotateApiKey(): Promise<string> {
  * treated as revoked so the publisher can always sign out locally.
  */
 export async function revokeApiKey(): Promise<void> {
-  const currentKey = await getApiKey();
+  let currentKey: string | null;
+  try {
+    currentKey = await getApiKey();
+  } catch (error) {
+    await appendAuditLogEntry("key_revocation", "failure", {
+      errorMessage: safeErrorMessage(error, "Failed to read API key"),
+    });
+    throw error;
+  }
   if (!currentKey) {
+    await appendAuditLogEntry("key_revocation", "failure", {
+      errorMessage: "No API key configured",
+    });
     throw new Error("No API key configured");
   }
 
@@ -338,13 +386,27 @@ export async function revokeApiKey(): Promise<void> {
     if (error instanceof ApiError && (error.status === 401 || error.status === 404)) {
       // Already unusable: finish the local sign-out.
     } else if (error instanceof Error) {
-      throw new Error(redact(error.message, currentKey));
+      const message = redact(error.message, currentKey);
+      await appendAuditLogEntry("key_revocation", "failure", { errorMessage: message });
+      throw new Error(message);
     } else {
+      await appendAuditLogEntry("key_revocation", "failure", {
+        errorMessage: "Failed to revoke API key",
+      });
       throw error;
     }
   }
 
-  await clearApiKey();
+  try {
+    await clearApiKey();
+  } catch (error) {
+    await appendAuditLogEntry("key_revocation", "failure", {
+      errorMessage: safeErrorMessage(error, "Failed to clear API key", currentKey),
+    });
+    throw error;
+  }
+
+  await appendAuditLogEntry("key_revocation", "success");
 }
 
 async function publisherKeyRequest<T>(

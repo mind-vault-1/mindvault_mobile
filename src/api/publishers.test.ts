@@ -10,6 +10,7 @@ import {
   type RegisterPublisherResponse,
 } from "./publishers";
 import { getApiBaseUrl } from "./resources";
+import { appendAuditLogEntry } from "../services/auditLog";
 import { clearApiKey, getApiKey, storeApiKey } from "../services/secureStorage";
 
 jest.mock("../services/secureStorage", () => ({
@@ -17,8 +18,12 @@ jest.mock("../services/secureStorage", () => ({
   storeApiKey: jest.fn(),
   clearApiKey: jest.fn(),
 }));
+jest.mock("../services/auditLog", () => ({
+  appendAuditLogEntry: jest.fn().mockResolvedValue(undefined),
+}));
 
 const mockGetApiKey = getApiKey as jest.MockedFunction<typeof getApiKey>;
+const mockAppendAuditLogEntry = appendAuditLogEntry as jest.MockedFunction<typeof appendAuditLogEntry>;
 const mockStoreApiKey = storeApiKey as jest.MockedFunction<typeof storeApiKey>;
 const mockClearApiKey = clearApiKey as jest.MockedFunction<typeof clearApiKey>;
 const originalFetch = global.fetch;
@@ -248,6 +253,30 @@ describe("rotateApiKey", () => {
       })
     );
     expect(mockStoreApiKey).toHaveBeenCalledWith("new-key-abcdef");
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("key_rotation", "success");
+    expect(JSON.stringify(mockAppendAuditLogEntry.mock.calls)).not.toContain("new-key-abcdef");
+  });
+
+  it("records a failed rotation without storing the API key", async () => {
+    mockGetApiKey.mockResolvedValue("old-key-123456");
+    mockFetch({ error: "Cannot rotate old-key-123456" }, 403);
+
+    await expect(rotateApiKey()).rejects.toThrow("Cannot rotate [redacted]");
+
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("key_rotation", "failure", {
+      errorMessage: "Cannot rotate [redacted]",
+    });
+    expect(JSON.stringify(mockAppendAuditLogEntry.mock.calls)).not.toContain("old-key-123456");
+  });
+
+  it("records a failed rotation when no key is stored", async () => {
+    mockGetApiKey.mockResolvedValue(null);
+
+    await expect(rotateApiKey()).rejects.toThrow("No API key configured");
+
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("key_rotation", "failure", {
+      errorMessage: "No API key configured",
+    });
   });
 
   it("does not touch secure storage when the server rejects the rotation", async () => {
@@ -330,6 +359,20 @@ describe("revokeApiKey", () => {
       })
     );
     expect(mockClearApiKey).toHaveBeenCalledTimes(1);
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("key_revocation", "success");
+    expect(JSON.stringify(mockAppendAuditLogEntry.mock.calls)).not.toContain("old-key-123456");
+  });
+
+  it("records a failed revoke without storing the API key", async () => {
+    mockGetApiKey.mockResolvedValue("old-key-123456");
+    mockFetch({ error: "Cannot revoke old-key-123456" }, 403);
+
+    await expect(revokeApiKey()).rejects.toThrow("Cannot revoke [redacted]");
+
+    expect(mockAppendAuditLogEntry).toHaveBeenCalledWith("key_revocation", "failure", {
+      errorMessage: "Cannot revoke [redacted]",
+    });
+    expect(JSON.stringify(mockAppendAuditLogEntry.mock.calls)).not.toContain("old-key-123456");
   });
 
   it("keeps the key when the server fails to revoke it", async () => {

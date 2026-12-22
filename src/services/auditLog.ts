@@ -1,9 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { STORAGE_KEYS } from "./storage";
+import { redactString } from "../utils/redact";
 
 export type AuditLogEntry = {
   id: string;
-  action: "key_rotation" | "wallet_wipe" | "signing";
+  action: "key_rotation" | "key_revocation" | "wallet_wipe" | "signing";
   timestamp: string;
   outcome: "success" | "failure";
   metadata?: {
@@ -75,7 +76,7 @@ function redactMetadata(
   }
 
   if (metadata.errorMessage) {
-    redacted.errorMessage = metadata.errorMessage;
+    redacted.errorMessage = redactString(metadata.errorMessage);
   }
 
   return redacted;
