@@ -49,6 +49,8 @@ afterEach(() => {
   resetBreakers();
 });
 
+// #528: abort-on-unmount, dropping a stale response after deps change, and resetting
+// the error on a new request are all covered below already.
 describe("useAbortableRequest", () => {
   it("returns the data once the run resolves", async () => {
     const { result } = renderHook(() => useAbortableRequest(async () => ({ count: 2 }), []));
