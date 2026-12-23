@@ -40,6 +40,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+// #527: edge cases for the retry helpers - Retry-After clamping (MAX_RETRY_AFTER_MS below),
+// the full breaker state cycle, and the jitter band - are covered by this file already.
 describe('backoffDelayMs', () => {
   it('doubles the ceiling per attempt and stays within the jitter band', () => {
     // random() = 0 gives the floor of the band (half the ceiling); 1 gives the ceiling.
