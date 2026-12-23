@@ -28,7 +28,8 @@ export function PublisherAnalyticsScreen() {
     fetchAnalytics()
       .then((data) => { if (active) setAnalytics(data); })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load publisher analytics");
+        const message = err instanceof Error ? err.message.trim() : "";
+        if (active) setError(message || "Failed to load publisher analytics");
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -65,6 +66,12 @@ export function PublisherAnalyticsScreen() {
                 <Text style={typography.title}>{amountFormat.format(Number(analytics.summary.totalEarned))} {analytics.summary.currency}</Text>
                 <Text style={typography.body}>{countFormat.format(analytics.summary.totalSales)} sales</Text>
               </View>
+              {resources.length > 0 && Number(analytics.summary.totalEarned) === 0 ? (
+                <View style={styles.summary}>
+                  <Text style={typography.cardTitle}>No earnings yet</Text>
+                  <Text style={typography.body}>Earnings from paid sales will appear here.</Text>
+                </View>
+              ) : null}
               <Text style={typography.body}>
                 {countFormat.format(analytics.summary.totalResources)} resources · {countFormat.format(analytics.summary.listedResources)} listed
               </Text>
