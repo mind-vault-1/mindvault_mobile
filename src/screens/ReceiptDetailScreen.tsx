@@ -4,11 +4,13 @@ import {
   Alert,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Clipboard from "expo-clipboard";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { useAppTheme } from "../theme/ThemeProvider";
@@ -201,7 +203,10 @@ function formatUsdc(atomic: string): string {
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
-  return date.toLocaleString(getFormatLocale(), { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString(getFormatLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 }
 
 function shortenHash(hash: string): string {
@@ -211,7 +216,7 @@ function shortenHash(hash: string): string {
 
 function getVerificationStatus(
   local: PaymentReceipt | null,
-  server: ServerReceipt
+  server: ServerReceipt,
 ): { status: "verified" | "mismatch" | "pending"; label: string } {
   if (!local) {
     return { status: "pending", label: "No local receipt" };
@@ -234,7 +239,9 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
 
   const { txHash } = route.params;
   const [localReceipt, setLocalReceipt] = useState<PaymentReceipt | null>(null);
-  const [serverReceipt, setServerReceipt] = useState<ServerReceipt | null>(null);
+  const [serverReceipt, setServerReceipt] = useState<ServerReceipt | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -252,7 +259,8 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
       const receipt = await fetchReceipt(txHash);
       setServerReceipt(receipt);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to fetch server receipt";
+      const message =
+        err instanceof Error ? err.message : "Failed to fetch server receipt";
       setError(message);
     } finally {
       setLoading(false);
@@ -266,7 +274,10 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
   const handleOpenExplorer = useCallback(async () => {
     if (!serverReceipt) return;
     try {
-      const url = stellarExpertTxUrl({ txHash: serverReceipt.txHash, network: serverReceipt.network });
+      const url = stellarExpertTxUrl({
+        txHash: serverReceipt.txHash,
+        network: serverReceipt.network,
+      });
       await openExternalUrl(url);
     } catch {
       Alert.alert("Unable to open explorer");
@@ -278,11 +289,35 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
     loadServerReceipt();
   }, [loadServerReceipt]);
 
+  const handleCopyHash = useCallback(async () => {
+    if (!serverReceipt) return;
+    try {
+      await Clipboard.setStringAsync(serverReceipt.txHash);
+      Alert.alert("Copied", "Transaction hash copied to clipboard");
+    } catch {
+      Alert.alert("Error", "Failed to copy transaction hash");
+    }
+  }, [serverReceipt]);
+
+  const handleShare = useCallback(async () => {
+    if (!serverReceipt) return;
+    try {
+      const text = `Receipt:\n${serverReceipt.resourceTitle}\n${formatUsdc(serverReceipt.amount)}\nTx: ${serverReceipt.txHash}\n${formatDate(serverReceipt.paidAt)}`;
+      await Share.share({ message: text, title: "Receipt" });
+    } catch {
+      // Share canceled or not available
+    }
+  }, [serverReceipt]);
+
   if (loading) {
     return (
       <SafeAreaView style={shared.screen} edges={["bottom"]}>
         <View style={styles.centered}>
-          <ActivityIndicator color={colors.primary} size="large" accessibilityLabel="Loading receipt" />
+          <ActivityIndicator
+            color={colors.primary}
+            size="large"
+            accessibilityLabel="Loading receipt"
+          />
           <Text style={styles.loadingText}>Loading receipt details…</Text>
         </View>
       </SafeAreaView>
@@ -296,7 +331,11 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
           <Text style={styles.errorText} accessibilityRole="alert">
             {error}
           </Text>
-          <Pressable onPress={handleRetry} style={styles.retryButton} accessibilityRole="button">
+          <Pressable
+            onPress={handleRetry}
+            style={styles.retryButton}
+            accessibilityRole="button"
+          >
             <Text style={styles.retryButtonText}>Retry</Text>
           </Pressable>
         </View>
@@ -311,7 +350,11 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
           <Text style={styles.errorText} accessibilityRole="alert">
             Receipt not found on server
           </Text>
-          <Pressable onPress={handleRetry} style={styles.retryButton} accessibilityRole="button">
+          <Pressable
+            onPress={handleRetry}
+            style={styles.retryButton}
+            accessibilityRole="button"
+          >
             <Text style={styles.retryButtonText}>Retry</Text>
           </Pressable>
         </View>
@@ -324,14 +367,14 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
     verification.status === "verified"
       ? styles.badgeVerified
       : verification.status === "mismatch"
-      ? styles.badgeMismatch
-      : styles.badgePending;
+        ? styles.badgeMismatch
+        : styles.badgePending;
   const badgeTextStyle =
     verification.status === "verified"
       ? styles.badgeTextVerified
       : verification.status === "mismatch"
-      ? styles.badgeTextMismatch
-      : styles.badgeTextPending;
+        ? styles.badgeTextMismatch
+        : styles.badgeTextPending;
 
   return (
     <SafeAreaView style={shared.screen} edges={["bottom"]}>
@@ -340,7 +383,9 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Receipt Verification</Text>
             <View style={[styles.badge, badgeStyle]}>
-              <Text style={[styles.badgeText, badgeTextStyle]}>{verification.label}</Text>
+              <Text style={[styles.badgeText, badgeTextStyle]}>
+                {verification.label}
+              </Text>
             </View>
           </View>
           <View style={styles.sectionContent}>
@@ -349,15 +394,15 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                 {verification.status === "verified"
                   ? "✓ Local receipt matches server record"
                   : verification.status === "mismatch"
-                  ? "⚠ Local receipt differs from server"
-                  : "⟳ No local receipt to compare"}
+                    ? "⚠ Local receipt differs from server"
+                    : "⟳ No local receipt to compare"}
               </Text>
               <Text style={styles.summaryText}>
                 {verification.status === "verified"
                   ? "All fields match. This payment is confirmed on-chain."
                   : verification.status === "mismatch"
-                  ? "Some fields don't match. Check the comparison below."
-                  : "The server has a record but no local receipt was found."}
+                    ? "Some fields don't match. Check the comparison below."
+                    : "The server has a record but no local receipt was found."}
               </Text>
             </View>
           </View>
@@ -370,43 +415,96 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
           <View style={styles.sectionContent}>
             <View style={styles.row}>
               <Text style={styles.label}>Resource</Text>
-              <Text style={styles.value}>{serverReceipt.resourceTitle || "Unknown"}</Text>
+              <Text style={styles.value}>
+                {serverReceipt.resourceTitle || "Unknown"}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Amount</Text>
-              <Text style={[styles.value, styles.valueMono]}>{formatUsdc(serverReceipt.amount)}</Text>
+              <Text style={[styles.value, styles.valueMono]}>
+                {formatUsdc(serverReceipt.amount)}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Asset</Text>
-              <Text style={[styles.value, styles.valueMono]}>{serverReceipt.asset}</Text>
+              <Text style={[styles.value, styles.valueMono]}>
+                {serverReceipt.asset}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Network</Text>
-              <Text style={[styles.value, styles.valueMono]}>{serverReceipt.network}</Text>
+              <Text style={[styles.value, styles.valueMono]}>
+                {serverReceipt.network}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Payer</Text>
-              <Text style={[styles.value, styles.valueMono]}>{shortenHash(serverReceipt.payer)}</Text>
+              <Text style={[styles.value, styles.valueMono]}>
+                {shortenHash(serverReceipt.payer)}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Paid At</Text>
-              <Text style={styles.value}>{formatDate(serverReceipt.paidAt)}</Text>
+              <Text style={styles.value}>
+                {formatDate(serverReceipt.paidAt)}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Tx Hash</Text>
-              <Text style={[styles.value, styles.valueMono]} numberOfLines={1} ellipsizeMode="middle">
+              <Text
+                style={[styles.value, styles.valueMono]}
+                numberOfLines={1}
+                ellipsizeMode="middle"
+              >
                 {serverReceipt.txHash}
               </Text>
             </View>
           </View>
           <View style={styles.actionRow}>
             <Pressable
-              onPress={handleOpenExplorer}
+              onPress={handleCopyHash}
               style={[styles.actionButton, styles.actionButtonSecondary]}
+              accessibilityRole="button"
+              accessibilityLabel="Copy transaction hash"
+            >
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  styles.actionButtonTextSecondary,
+                ]}
+              >
+                Copy
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleShare}
+              style={[styles.actionButton, styles.actionButtonSecondary]}
+              accessibilityRole="button"
+              accessibilityLabel="Share receipt"
+            >
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  styles.actionButtonTextSecondary,
+                ]}
+              >
+                Share
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleOpenExplorer}
+              style={[styles.actionButton, styles.actionButtonPrimary]}
               accessibilityRole="button"
               accessibilityLabel="View transaction on Stellar Expert"
             >
-              <Text style={[styles.actionButtonText, styles.actionButtonTextSecondary]}>View on Explorer</Text>
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  styles.actionButtonTextPrimary,
+                ]}
+              >
+                View on Explorer
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -423,10 +521,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   style={[
                     styles.value,
                     styles.valueMono,
-                    localReceipt.amount === serverReceipt.amount ? styles.match : styles.mismatch,
+                    localReceipt.amount === serverReceipt.amount
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {formatUsdc(localReceipt.amount)} {localReceipt.amount === serverReceipt.amount ? "✓" : "✗"}
+                  {formatUsdc(localReceipt.amount)}{" "}
+                  {localReceipt.amount === serverReceipt.amount ? "✓" : "✗"}
                 </Text>
               </View>
               <View style={styles.row}>
@@ -435,10 +536,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   style={[
                     styles.value,
                     styles.valueMono,
-                    localReceipt.asset === serverReceipt.asset ? styles.match : styles.mismatch,
+                    localReceipt.asset === serverReceipt.asset
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {localReceipt.asset} {localReceipt.asset === serverReceipt.asset ? "✓" : "✗"}
+                  {localReceipt.asset}{" "}
+                  {localReceipt.asset === serverReceipt.asset ? "✓" : "✗"}
                 </Text>
               </View>
               <View style={styles.row}>
@@ -447,10 +551,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   style={[
                     styles.value,
                     styles.valueMono,
-                    localReceipt.network === serverReceipt.network ? styles.match : styles.mismatch,
+                    localReceipt.network === serverReceipt.network
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {localReceipt.network} {localReceipt.network === serverReceipt.network ? "✓" : "✗"}
+                  {localReceipt.network}{" "}
+                  {localReceipt.network === serverReceipt.network ? "✓" : "✗"}
                 </Text>
               </View>
               <View style={styles.row}>
@@ -459,10 +566,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   style={[
                     styles.value,
                     styles.valueMono,
-                    localReceipt.txHash === serverReceipt.txHash ? styles.match : styles.mismatch,
+                    localReceipt.txHash === serverReceipt.txHash
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {shortenHash(localReceipt.txHash)} {localReceipt.txHash === serverReceipt.txHash ? "✓" : "✗"}
+                  {shortenHash(localReceipt.txHash)}{" "}
+                  {localReceipt.txHash === serverReceipt.txHash ? "✓" : "✗"}
                 </Text>
               </View>
               <View style={styles.row}>
@@ -471,10 +581,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   style={[
                     styles.value,
                     styles.valueMono,
-                    localReceipt.payer === serverReceipt.payer ? styles.match : styles.mismatch,
+                    localReceipt.payer === serverReceipt.payer
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {shortenHash(localReceipt.payer)} {localReceipt.payer === serverReceipt.payer ? "✓" : "✗"}
+                  {shortenHash(localReceipt.payer)}{" "}
+                  {localReceipt.payer === serverReceipt.payer ? "✓" : "✗"}
                 </Text>
               </View>
               <View style={styles.row}>
@@ -482,10 +595,13 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                 <Text
                   style={[
                     styles.value,
-                    localReceipt.paidAt === serverReceipt.paidAt ? styles.match : styles.mismatch,
+                    localReceipt.paidAt === serverReceipt.paidAt
+                      ? styles.match
+                      : styles.mismatch,
                   ]}
                 >
-                  {formatDate(localReceipt.paidAt)} {localReceipt.paidAt === serverReceipt.paidAt ? "✓" : "✗"}
+                  {formatDate(localReceipt.paidAt)}{" "}
+                  {localReceipt.paidAt === serverReceipt.paidAt ? "✓" : "✗"}
                 </Text>
               </View>
             </View>

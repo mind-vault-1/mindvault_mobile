@@ -1,10 +1,15 @@
 import React from "react";
+import { Alert, Share } from "react-native";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import * as ExpoClipboard from "expo-clipboard";
 
 import { ReceiptDetailScreen } from "./ReceiptDetailScreen";
 import { getReceipt } from "../services/receipts";
 import { fetchReceipt } from "../api/payment";
 
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock("../services/receipts", () => ({
   ...jest.requireActual("../services/receipts"),
   getReceipt: jest.fn(),
@@ -243,5 +248,98 @@ describe("ReceiptDetailScreen", () => {
     await waitFor(() => {
       expect(mockedOpenExternalUrl).toHaveBeenCalledWith("https://stellar.expert/explorer/testnet/tx/abc123def456");
     });
+  });
+
+  it("copies the full transaction hash and shows a toast", async () => {
+    mockedGetReceipt.mockResolvedValue(null);
+    mockedFetchReceipt.mockResolvedValue({
+      id: "pay-123",
+      resourceId: "res-1",
+      resourceTitle: "Test Resource",
+      amount: "12500000",
+      asset: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      network: "testnet",
+      txHash: "abc123def456",
+      payer: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+      paidAt: "2026-10-20T12:00:00Z",
+      verified: true,
+    });
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+
+    const { getByLabelText } = render(
+      <ReceiptDetailScreen route={{ params: { txHash: "abc123def456" } } as any} navigation={{ navigate: jest.fn() } as any} />
+    );
+
+    fireEvent.press(await waitFor(() => getByLabelText("Copy transaction hash")));
+
+    await waitFor(() => {
+      expect(ExpoClipboard.setStringAsync).toHaveBeenCalledWith("abc123def456");
+      expect(alertSpy).toHaveBeenCalledWith("Copied", "Transaction hash copied to clipboard");
+    });
+    alertSpy.mockRestore();
+  });
+
+  it("handles copy failure without crashing", async () => {
+    mockedGetReceipt.mockResolvedValue(null);
+    mockedFetchReceipt.mockResolvedValue({
+      id: "pay-123",
+      resourceId: "res-1",
+      resourceTitle: "Test Resource",
+      amount: "12500000",
+      asset: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      network: "testnet",
+      txHash: "abc123def456",
+      payer: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+      paidAt: "2026-10-20T12:00:00Z",
+      verified: true,
+    });
+    (ExpoClipboard.setStringAsync as jest.Mock).mockRejectedValueOnce(new Error("clipboard blocked"));
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+
+    const { getByLabelText } = render(
+      <ReceiptDetailScreen route={{ params: { txHash: "abc123def456" } } as any} navigation={{ navigate: jest.fn() } as any} />
+    );
+
+    fireEvent.press(await waitFor(() => getByLabelText("Copy transaction hash")));
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith("Error", "Failed to copy transaction hash");
+    });
+    alertSpy.mockRestore();
+  });
+
+  it("shares a short plain text receipt and handles share failure", async () => {
+    mockedGetReceipt.mockResolvedValue(null);
+    mockedFetchReceipt.mockResolvedValue({
+      id: "pay-123",
+      resourceId: "res-1",
+      resourceTitle: "Test Resource",
+      amount: "12500000",
+      asset: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      network: "testnet",
+      txHash: "abc123def456",
+      payer: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+      paidAt: "2026-10-20T12:00:00Z",
+      verified: true,
+    });
+    const shareSpy = jest.spyOn(Share, "share").mockResolvedValueOnce({ action: "sharedAction" } as any);
+
+    const { getByLabelText } = render(
+      <ReceiptDetailScreen route={{ params: { txHash: "abc123def456" } } as any} navigation={{ navigate: jest.fn() } as any} />
+    );
+
+    fireEvent.press(await waitFor(() => getByLabelText("Share receipt")));
+
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledWith({
+        message: expect.stringContaining("Tx: abc123def456"),
+        title: "Receipt",
+      });
+    });
+
+    shareSpy.mockRejectedValueOnce(new Error("share canceled"));
+    fireEvent.press(getByLabelText("Share receipt"));
+    await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(2));
+    shareSpy.mockRestore();
   });
 });
