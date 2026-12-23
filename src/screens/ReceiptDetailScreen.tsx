@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Clipboard,
   Pressable,
   ScrollView,
   Share,
@@ -11,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Clipboard from "expo-clipboard";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { useAppTheme } from "../theme/ThemeProvider";
@@ -503,7 +503,7 @@ export function ReceiptDetailScreen({ route, navigation }: Props) {
                   styles.actionButtonTextPrimary,
                 ]}
               >
-                Explorer
+                View on Explorer
               </Text>
             </Pressable>
           </View>

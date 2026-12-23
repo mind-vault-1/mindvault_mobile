@@ -108,6 +108,48 @@ it("filters by title and says when nothing matches", async () => {
   expect(screen.getByText("No matching purchases")).toBeTruthy();
 });
 
+it("searches by transaction hash", async () => {
+  mockedListReceipts.mockResolvedValue(receipts);
+  const screen = renderWithProviders(<PurchaseHistoryScreen />);
+  await screen.findByText("Stellar handbook");
+
+  fireEvent.changeText(screen.getByLabelText("Search purchases"), "TX-OLDER");
+  expect(screen.queryByText("Stellar handbook")).toBeNull();
+  expect(screen.getByText("Field guide")).toBeTruthy();
+});
+
+it("filters by 30 days, this year and all time with a clear empty state", async () => {
+  const now = new Date();
+  const daysAgo = (days: number) =>
+    new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+  const datedReceipts: PaymentReceipt[] = [
+    { ...receipts[0], title: "Recent purchase", paidAt: daysAgo(5) },
+    { ...receipts[1], title: "Older this year", paidAt: `${now.getFullYear()}-01-15T09:00:00.000Z` },
+    { ...receipts[1], title: "Last year purchase", txHash: "tx-last-year", paidAt: `${now.getFullYear() - 1}-12-01T09:00:00.000Z` },
+  ].map((r, i) => ({ ...r, resourceId: `res-date-${i}`, txHash: `tx-date-${i}` }));
+  mockedListReceipts.mockResolvedValue(datedReceipts);
+
+  const screen = renderWithProviders(<PurchaseHistoryScreen />);
+  await screen.findByText("Recent purchase");
+
+  fireEvent.press(screen.getByLabelText("Filter last 30 days"));
+  expect(screen.getByText("Recent purchase")).toBeTruthy();
+  expect(screen.queryByText("Older this year")).toBeNull();
+  expect(screen.queryByText("Last year purchase")).toBeNull();
+
+  fireEvent.press(screen.getByLabelText("Filter this year"));
+  expect(screen.getByText("Recent purchase")).toBeTruthy();
+  expect(screen.getByText("Older this year")).toBeTruthy();
+  expect(screen.queryByText("Last year purchase")).toBeNull();
+
+  fireEvent.press(screen.getByLabelText("Show all purchases"));
+  expect(screen.getByText("Last year purchase")).toBeTruthy();
+
+  fireEvent.press(screen.getByLabelText("Filter last 30 days"));
+  fireEvent.changeText(screen.getByLabelText("Search purchases"), "Last year");
+  expect(screen.getByText("No purchases match your filter")).toBeTruthy();
+});
+
 it("asks for confirmation before clearing and only clears when confirmed", async () => {
   mockedListReceipts.mockResolvedValueOnce(receipts).mockResolvedValue([]);
   mockedClearReceipts.mockResolvedValue(undefined);

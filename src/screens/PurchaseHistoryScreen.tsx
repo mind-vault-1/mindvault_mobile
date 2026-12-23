@@ -51,7 +51,6 @@ export function PurchaseHistoryScreen() {
   const [query, setQuery] = useState("");
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [timeFilter, setTimeFilter] = useState<"30d" | "year" | "all">("all");
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
 
   const loadReceipts = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);

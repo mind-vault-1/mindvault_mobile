@@ -197,8 +197,8 @@ export async function wipe(): Promise<void> {
     } catch (error) {
       errors.push(error instanceof Error ? error : new Error(String(error)));
     }
-    if (errors.length > 0 && errors.length === 2) {
-      throw new Error("Failed to wipe the local wallet.");
+    if (errors.length > 0) {
+      throw errors[0];
     }
     await appendAuditLogEntry("wallet_wipe", "success");
   } catch (error) {
