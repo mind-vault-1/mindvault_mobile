@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Keypair } from "@stellar/stellar-sdk";
 import {
   ActivityIndicator,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,10 +15,20 @@ import type { ThemeColors } from "../theme";
 import { SignTransactionSheet } from "./SignTransactionSheet";
 import { spacing } from "../theme";
 import { signTransactionXdr, DEFAULT_NETWORK_PASSPHRASE } from "../api/resources";
-import { buyLease, quoteLease, type LeaseTier, type LeaseQuote, leaseTierLabel, leaseTierSeconds } from "../api/leases";
+import {
+  buyLease,
+  fetchLeaseStatus,
+  quoteLease,
+  type LeaseTier,
+  type LeaseQuote,
+  type LeaseStatus,
+  leaseTierLabel,
+  leaseTierSeconds,
+} from "../api/leases";
 import { useNetworkStatus } from "../hooks/useNetworkStatus";
 import { enqueueMutation } from "../services/mutationQueue";
 import { saveReceipt } from "../services/receipts";
+import { getPublicKey } from "../services/wallet";
 import type { Resource } from "../types";
 
 interface LeaseSheetProps {
@@ -28,6 +40,10 @@ interface LeaseSheetProps {
 }
 
 type Phase = "select" | "quoting" | "confirm" | "signing" | "queued" | "result" | "error";
+
+const TIERS: LeaseTier[] = [0, 1, 2];
+const ACTIVE_RENEWAL_UNAVAILABLE =
+  "Payment for an active lease renewal is unavailable here. You can still renew after expiry.";
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
@@ -66,6 +82,7 @@ function createStyles(colors: ThemeColors) {
       padding: spacing.lg,
       gap: spacing.md,
     },
+    options: { flexGrow: 0 },
     centered: {
       alignItems: "center",
       paddingVertical: spacing.xxl,
@@ -191,6 +208,15 @@ export function LeaseSheet({
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [phase, setPhase] = useState<Phase>("select");
+  const [currentLease, setCurrentLease] = useState<{ status: LeaseStatus; holder: string } | null>();
+  const currentTier = currentLease?.status.tier;
+  const hasActiveLease = currentLease?.status.state === "Active";
+  const canRenew =
+    currentLease &&
+    (hasActiveLease || currentLease.status.state === "Expired") &&
+    currentTier !== undefined &&
+    TIERS.includes(currentTier);
+  const [renewalHolder, setRenewalHolder] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<LeaseTier | null>(null);
   const [quote, setQuote] = useState<LeaseQuote | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -205,10 +231,29 @@ export function LeaseSheet({
     busy.current = false;
     setPhase("select");
     setSelectedTier(null);
+    setRenewalHolder(null);
     setQuote(null);
     setErrorMsg(null);
     setResult(null);
     return () => { flow.current += 1; };
+  }, [visible, resource.id]);
+
+  useEffect(() => {
+    setCurrentLease(undefined);
+    if (!visible) return;
+
+    let cancelled = false;
+    void getPublicKey()
+      .then(async (holder) => {
+        if (cancelled || !holder) return null;
+        return { status: await fetchLeaseStatus(resource.id, holder), holder };
+      })
+      .catch(() => null)
+      .then((lease) => {
+        if (!cancelled) setCurrentLease(lease);
+      });
+
+    return () => { cancelled = true; };
   }, [visible, resource.id]);
 
   function isActive(run: number) {
@@ -248,12 +293,14 @@ export function LeaseSheet({
     }
   }
 
-  async function handleTierSelect(tier: LeaseTier) {
-    if (busy.current) return;
+  async function handleTierSelect(tier: LeaseTier, holder: string | null = null) {
+    if (busy.current || (hasActiveLease && !holder)) return;
     setSelectedTier(tier);
+    setRenewalHolder(holder);
+    setQuote(null);
     setErrorMsg(null);
 
-    if (isOffline) {
+    if (isOffline && !hasActiveLease) {
       await enqueueLease(tier);
       return;
     }
@@ -265,6 +312,9 @@ export function LeaseSheet({
     try {
       const q = await quoteLease(resource.id, tier);
       if (!isActive(run)) return;
+      if (q.resourceId !== resource.id || q.tier !== tier) {
+        throw new Error("The quote did not match the selected lease. Please try again.");
+      }
       setQuote(q);
       setPhase("confirm");
     } catch (err) {
@@ -275,7 +325,7 @@ export function LeaseSheet({
   }
 
   async function handleConfirm() {
-    if (!selectedTier || !quote || busy.current) return;
+    if (currentLease === undefined || hasActiveLease || selectedTier === null || !quote || busy.current) return;
     if (isOffline) {
       await enqueueLease(selectedTier);
       return;
@@ -289,8 +339,6 @@ export function LeaseSheet({
   const signingRun = flow.current;
 
   if (!visible) return null;
-
-  const tiers: LeaseTier[] = [0, 1, 2];
 
   return (
     <>
@@ -313,15 +361,31 @@ export function LeaseSheet({
             </View>
 
             {phase === "select" && (
-              <View style={styles.body}>
-                <Text style={typography.body}>
-                  Choose a lease duration. Prices are set by the creator and may differ from the
-                  one-time purchase price of{" "}
-                  <Text style={{ fontWeight: "700", color: colors.primary }}>{price} USDC</Text>.
-                </Text>
+              <ScrollView style={styles.options} contentContainerStyle={styles.body}>
+                {!hasActiveLease && (
+                  <Text style={typography.body}>
+                    Choose a lease duration. Prices are set by the creator and may differ from the
+                    one-time purchase price of{" "}
+                    <Text style={{ fontWeight: "700", color: colors.primary }}>{price} USDC</Text>.
+                  </Text>
+                )}
                 <Text style={styles.hint}>Leases are recorded on-chain. USDC is paid to the creator.</Text>
 
-                {tiers.map((tier) => (
+                {canRenew && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => handleTierSelect(currentTier, currentLease.holder)}
+                    style={[shared.button, shared.primaryButton, styles.actionBtn]}
+                  >
+                    <Text style={[shared.buttonText, shared.primaryButtonText]}>Renew</Text>
+                  </Pressable>
+                )}
+
+                {hasActiveLease && !canRenew && (
+                  <Text style={styles.hint}>{ACTIVE_RENEWAL_UNAVAILABLE}</Text>
+                )}
+
+                {!hasActiveLease && TIERS.map((tier) => (
                   <Pressable
                     key={tier}
                     onPress={() => handleTierSelect(tier)}
@@ -343,7 +407,7 @@ export function LeaseSheet({
                     </View>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
             )}
 
             {phase === "quoting" && (
@@ -358,7 +422,8 @@ export function LeaseSheet({
             {phase === "confirm" && quote && (
               <View style={styles.body}>
                 <Text style={typography.body}>
-                  Rent <Text style={{ fontWeight: "700" }}>{leaseTierLabel(quote.tier)}</Text> access for
+                  {renewalHolder ? "Renew" : "Rent"}{" "}
+                  <Text style={{ fontWeight: "700" }}>{leaseTierLabel(quote.tier)}</Text> access for
                 </Text>
                 <Text style={{ fontSize: 24, fontWeight: "700", color: colors.primary, textAlign: "center" }}>
                   {(Number(quote.price) / 10_000_000).toFixed(2)} USDC
@@ -367,16 +432,24 @@ export function LeaseSheet({
                   <Text style={styles.creatorLabel}>Creator:</Text>
                   <Text style={styles.creatorAddress}>{shortenAddress(quote.creator)}</Text>
                 </View>
-                <Text style={styles.hint}>
-                  You will sign a USDC transfer to the creator, then record the lease on-chain.
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={handleConfirm}
-                  style={[shared.button, shared.primaryButton, styles.actionBtn]}
-                >
-                  <Text style={[shared.buttonText, shared.primaryButtonText]}>Confirm & Pay</Text>
-                </Pressable>
+                {hasActiveLease ? (
+                  <Text style={styles.hint}>{ACTIVE_RENEWAL_UNAVAILABLE}</Text>
+                ) : currentLease === undefined ? (
+                  <Text style={styles.hint} accessibilityLiveRegion="polite">Checking current lease…</Text>
+                ) : (
+                  <>
+                    <Text style={styles.hint}>
+                      You will sign a USDC transfer to the creator, then record the lease on-chain.
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={handleConfirm}
+                      style={[shared.button, shared.primaryButton, styles.actionBtn]}
+                    >
+                      <Text style={[shared.buttonText, shared.primaryButtonText]}>Confirm & Pay</Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
             )}
 
@@ -419,7 +492,9 @@ export function LeaseSheet({
 
             {result && phase === "result" && (
               <View style={[styles.body, styles.centered, styles.resultContent]}>
-                <Text style={styles.resultTitle}>Lease Purchased</Text>
+                <Text style={styles.resultTitle}>
+                  {renewalHolder ? "Lease Renewal Submitted" : "Lease Purchased"}
+                </Text>
                 <Text style={styles.resultDetail}>
                   Your <Text style={{ fontWeight: "700" }}>{leaseTierLabel(result.tier)}</Text> lease is{" "}
                   <Text style={{ fontWeight: "600", color: colors.warning }}>Pending</Text> settlement.
@@ -452,10 +527,23 @@ export function LeaseSheet({
           visible
           unsignedXdr=""
           networkPassphrase={DEFAULT_NETWORK_PASSPHRASE}
-          action="lease this resource"
+          action={renewalHolder ? "renew this lease" : "lease this resource"}
           sign={async (secret) => {
             if (!isActive(signingRun)) throw new Error("Lease purchase cancelled.");
             try {
+              if (renewalHolder) {
+                if (Keypair.fromSecret(secret.trim()).publicKey() !== renewalHolder) {
+                  throw new Error("Use the wallet key for the current lease to renew it.");
+                }
+                const status = await fetchLeaseStatus(resource.id, renewalHolder);
+                if (!isActive(signingRun)) throw new Error("Lease purchase cancelled.");
+                if (status.state !== "Expired" || status.tier !== quote.tier) {
+                  setCurrentLease({ status, holder: renewalHolder });
+                  throw new Error(status.state === "Active"
+                    ? ACTIVE_RENEWAL_UNAVAILABLE
+                    : "The lease status changed or could not be verified. Reopen the sheet and try again.");
+                }
+              }
               const purchaseResult = await buyLease(
                 resource.id,
                 quote.tier,
