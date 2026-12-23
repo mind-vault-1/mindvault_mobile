@@ -153,6 +153,22 @@ it("shows an error when signing or submitting fails", async () => {
   expect(screen.onDismiss).not.toHaveBeenCalled();
 });
 
+it("retries with the same signed transaction after a failed submit", async () => {
+  mockedSubmitTip.mockRejectedValueOnce(new Error("Network error"));
+  const screen = renderSheet();
+  fireEvent.press(screen.getByText("$1.00"));
+  fireEvent.press(screen.getByText("Continue"));
+  await waitFor(() => expect(screen.getByText("Send Tip")).toBeTruthy());
+
+  fireEvent.changeText(screen.getByPlaceholderText("S..."), "SSECRET");
+  fireEvent.press(screen.getByText("Send Tip"));
+  await waitFor(() => expect(screen.getByText("Retry")).toBeTruthy());
+
+  fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() => expect(screen.onDismiss).toHaveBeenCalledTimes(1));
+  expect(mockedSign).toHaveBeenCalledTimes(1);
+});
+
 it("dismisses when cancel is pressed", () => {
   const screen = renderSheet();
   fireEvent.press(screen.getByText("Cancel"));

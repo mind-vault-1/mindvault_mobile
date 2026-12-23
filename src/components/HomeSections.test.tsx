@@ -3,11 +3,17 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
 import { HomeSections } from "./HomeSections";
 import { fetchCatalog } from "../api/resources";
+import { fetchCollections } from "../api/collections";
 import type { Resource } from "../types";
 
 jest.mock("../api/resources", () => ({
   ...jest.requireActual("../api/resources"),
   fetchCatalog: jest.fn(),
+}));
+
+jest.mock("../api/collections", () => ({
+  ...jest.requireActual("../api/collections"),
+  fetchCollections: jest.fn(),
 }));
 
 jest.mock("../theme/ThemeProvider", () => {
@@ -67,6 +73,7 @@ jest.mock("./ResourceCard", () => {
 });
 
 const mockedFetchCatalog = fetchCatalog as jest.MockedFunction<typeof fetchCatalog>;
+const mockedFetchCollections = fetchCollections as jest.MockedFunction<typeof fetchCollections>;
 
 function createResource(overrides: Partial<Resource> = {}): Resource {
   return {
@@ -87,6 +94,7 @@ function createResource(overrides: Partial<Resource> = {}): Resource {
 describe("HomeSections", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedFetchCollections.mockResolvedValue([]);
   });
 
   it("renders three sections with skeleton loaders initially", () => {
@@ -227,5 +235,42 @@ describe("HomeSections", () => {
       expect(getByText("Included")).toBeTruthy();
       expect(queryByText("Excluded")).toBeNull();
     });
+  });
+
+  it("hides the collections section when no collections are returned", async () => {
+    mockedFetchCatalog.mockResolvedValue({ items: [], total: 0, nextOffset: null });
+    mockedFetchCollections.mockResolvedValue([]);
+
+    const { queryByText } = render(<HomeSections />);
+
+    await waitFor(() => {
+      expect(queryByText("Newest")).toBeNull();
+      expect(queryByText("Collections")).toBeNull();
+    }, { timeout: 5000 });
+  });
+
+  it("renders collection cards with truncated titles, resource hint and accessibility label", async () => {
+    mockedFetchCatalog.mockResolvedValue({ items: [], total: 0, nextOffset: null });
+    mockedFetchCollections.mockResolvedValue([
+      {
+        id: "col-1",
+        title: "A very long collection title that should truncate cleanly on a card",
+        description: "Curated picks",
+        resourceIds: ["res-1", "res-2", "res-3"],
+        createdAt: "2026-01-01T00:00:00.000Z",
+      } as any,
+    ]);
+
+    const { getByLabelText, getByText } = render(<HomeSections />);
+
+    const card = await waitFor(() =>
+      getByLabelText("Open collection A very long collection title that should truncate cleanly on a card"),
+      { timeout: 5000 }
+    );
+    expect(card.props.accessibilityRole).toBe("button");
+    expect(card.props.accessibilityHint).toBe("3 resources");
+    expect(getByText("3 resources")).toBeTruthy();
+    const title = getByText("A very long collection title that should truncate cleanly on a card");
+    expect(title.props.numberOfLines).toBe(2);
   });
 });

@@ -8,6 +8,35 @@ import { parseReferralPath, recordReferral, startReferralTracking } from "./serv
 
 export const MINDVAULT_SCHEME = "mindvault://";
 
+function parseCollectionId(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+
+  let segments: string[];
+  if (parsed.protocol === "mindvault:") {
+    if (parsed.hostname !== "collections") return null;
+    segments = parsed.pathname.split("/").filter(Boolean);
+  } else if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+    segments = parsed.pathname.split("/").filter(Boolean);
+    if (segments[0] !== "collections") return null;
+    segments = segments.slice(1);
+  } else {
+    return null;
+  }
+
+  if (segments.length !== 1) return null;
+  try {
+    const id = decodeURIComponent(segments[0]).trim();
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Builds the navigation linking config for both the `mindvault://` custom
  * scheme (declared in app.json) and the currently configured API host, so
@@ -43,12 +72,43 @@ export function createLinkingOptions(
         : `${apiPrefix}/${normalized}`;
 
       const resourceId = parseResourceId(url);
-      if (!resourceId) return undefined;
+      if (resourceId) {
+        return {
+          routes: [
+            { name: "Catalog" as const },
+            { name: "ResourceDetail" as const, params: { resourceId } },
+          ],
+        };
+      }
 
+      let collectionUrl: string;
+      if (/^https?:\/\//i.test(normalized)) {
+        try {
+          const candidate = new URL(normalized);
+          const api = new URL(apiPrefix);
+          if (candidate.origin !== api.origin) return undefined;
+        } catch {
+          return undefined;
+        }
+        collectionUrl = normalized;
+      } else if (normalized.startsWith("collections/")) {
+        collectionUrl = `${MINDVAULT_SCHEME}${normalized}`;
+        if (!/^mindvault:\/\/collections\//.test(collectionUrl)) return undefined;
+        if (parseCollectionId(collectionUrl)) {
+          collectionUrl = `${MINDVAULT_SCHEME}${normalized}`;
+        } else {
+          collectionUrl = `${apiPrefix}/${normalized}`;
+        }
+      } else {
+        collectionUrl = `${apiPrefix}/${normalized}`;
+      }
+
+      const collectionId = parseCollectionId(collectionUrl);
+      if (!collectionId) return undefined;
       return {
         routes: [
           { name: "Catalog" as const },
-          { name: "ResourceDetail" as const, params: { resourceId } },
+          { name: "Collection" as const, params: { collectionId } },
         ],
       };
     },

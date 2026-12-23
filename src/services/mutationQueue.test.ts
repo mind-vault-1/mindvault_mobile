@@ -6,6 +6,7 @@ import {
   enqueueMutation,
   flushMutations,
   listMutations,
+  removeMutation,
   resetMutationRunners,
   retryMutation,
   setMutationRunner,
@@ -118,6 +119,17 @@ it("keeps permanent failures in the queue with a retry action and continues the 
   setMutationRunner("publish", async () => {});
   await retryMutation(remaining[0].id);
   expect(await listMutations()).toHaveLength(0);
+});
+
+it("removes a queued action by id and ignores an unknown id", async () => {
+  const entry = await enqueueMutation(publish("A"));
+  await enqueueMutation(publish("B"));
+
+  await removeMutation(entry.id);
+  expect((await listMutations()).map((m) => m.payload.title)).toEqual(["B"]);
+
+  await removeMutation("no-such-id");
+  expect(await listMutations()).toHaveLength(1);
 });
 
 it("leaves transient failures pending so the next drain retries them", async () => {

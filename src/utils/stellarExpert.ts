@@ -1,4 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
+import Constants from "expo-constants";
 import { Linking } from "react-native";
 
 import { getNetwork, getNetworkConfig, NETWORKS, type StellarNetworkId } from "../config/network";
@@ -40,18 +41,36 @@ export function stellarExpertTxUrl(opts: {
   txHash: string;
   network?: string | StellarNetworkId;
   networkPassphrase?: string;
+  explorerUrl?: string;
 }): string {
   const segment = resolveExplorerNetworkSegment(opts);
-  return `https://stellar.expert/explorer/${segment}/tx/${encodeURIComponent(opts.txHash)}`;
+  return buildStellarExpertUrl(opts.explorerUrl, segment, "tx", opts.txHash);
 }
 
 export function stellarExpertAccountUrl(opts: {
   accountId: string;
   network?: string | StellarNetworkId;
   networkPassphrase?: string;
+  explorerUrl?: string;
 }): string {
   const segment = resolveExplorerNetworkSegment(opts);
-  return `https://stellar.expert/explorer/${segment}/account/${encodeURIComponent(opts.accountId)}`;
+  return buildStellarExpertUrl(opts.explorerUrl, segment, "account", opts.accountId);
+}
+
+function buildStellarExpertUrl(
+  configuredUrl: string | undefined,
+  segment: string,
+  kind: "tx" | "account",
+  id: string
+): string {
+  const stellarExpertUrl = Constants.expoConfig?.extra?.stellarExpertUrl;
+  const explorerUrl = Constants.expoConfig?.extra?.explorerUrl;
+  const customUrl =
+    configuredUrl?.trim() ||
+    (typeof stellarExpertUrl === "string" ? stellarExpertUrl.trim() : "") ||
+    (typeof explorerUrl === "string" ? explorerUrl.trim() : "");
+  const baseUrl = (customUrl || "https://stellar.expert").replace(/\/+$/, "");
+  return `${baseUrl}/explorer/${segment}/${kind}/${encodeURIComponent(id)}`;
 }
 
 /**
@@ -63,8 +82,8 @@ export function stellarExpertAccountUrl(opts: {
 export async function openExternalUrl(url: string): Promise<void> {
   if (/^https?:\/\//i.test(url)) {
     try {
-      await WebBrowser.openBrowserAsync(url);
-      return;
+      const result = await WebBrowser.openBrowserAsync(url);
+      if (result.type === "opened") return;
     } catch {
       // Fall through to the system handler below.
     }

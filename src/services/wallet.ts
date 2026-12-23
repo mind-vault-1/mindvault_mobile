@@ -28,12 +28,20 @@ export async function generateWallet(): Promise<string> {
 
 /** Imports a Stellar secret after validating its StrKey checksum and format. */
 export async function importWallet(secret: string): Promise<string> {
+  if (!secret || typeof secret !== "string") {
+    throw new Error("Invalid Stellar secret key.");
+  }
   const validation = validateStellarSecret(secret);
   if (!validation.isValid) {
     throw new Error(validation.errorMessage ?? "Invalid Stellar secret key.");
   }
 
-  const keypair = Keypair.fromSecret(secret.trim());
+  let keypair: Keypair;
+  try {
+    keypair = Keypair.fromSecret(secret.trim());
+  } catch {
+    throw new Error("Invalid Stellar secret key.");
+  }
   await persistKeypair(keypair);
   return keypair.publicKey();
 }
@@ -81,6 +89,9 @@ async function unlockSecret(): Promise<string> {
 async function readSecret(): Promise<string> {
   const secret = await SecureStore.getItemAsync(SECRET_KEY);
   if (!secret) throw new Error("No wallet has been configured.");
+  if (!secret.startsWith("S")) {
+    throw new Error("The stored wallet key is invalid.");
+  }
   return secret;
 }
 
@@ -192,6 +203,9 @@ export async function wipe(): Promise<void> {
       throw new Error("Failed to wipe the local wallet.");
     }
 
+    if (errors.length > 0) {
+      throw errors[0];
+    }
     await appendAuditLogEntry("wallet_wipe", "success");
   } catch (error) {
     await appendAuditLogEntry("wallet_wipe", "failure", {

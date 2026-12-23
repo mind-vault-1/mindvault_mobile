@@ -32,6 +32,33 @@ describe("createLinkingOptions", () => {
     });
   });
 
+  it("resolves mindvault collection links to Collection", () => {
+    const linking = createLinkingOptions(testHost);
+    expect(linking.getStateFromPath?.("collections/collection-1")).toEqual({
+      routes: [
+        { name: "Catalog" },
+        { name: "Collection", params: { collectionId: "collection-1" } },
+      ],
+    });
+  });
+
+  it("resolves HTTPS collection links to Collection", () => {
+    const linking = createLinkingOptions(testHost);
+    expect(linking.getStateFromPath?.("https://api.mindvault.app/collections/collection-2")).toEqual({
+      routes: [
+        { name: "Catalog" },
+        { name: "Collection", params: { collectionId: "collection-2" } },
+      ],
+    });
+  });
+
+  it("ignores invalid or empty collection ids", () => {
+    const linking = createLinkingOptions(testHost);
+    expect(linking.getStateFromPath?.("collections")).toBeUndefined();
+    expect(linking.getStateFromPath?.("collections/")).toBeUndefined();
+    expect(linking.getStateFromPath?.("collections/a/b")).toBeUndefined();
+  });
+
   it("returns undefined for unrelated paths", () => {
     const linking = createLinkingOptions(testHost);
     expect(linking.getStateFromPath?.("some/random/path")).toBeUndefined();
