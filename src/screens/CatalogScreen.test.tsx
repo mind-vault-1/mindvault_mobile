@@ -17,6 +17,7 @@ import {
 } from "../services/searchHistory";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { ToastProvider } from "../components/ToastProvider";
+import type { CatalogFilters } from "../types";
 
 jest.mock("../api/resources");
 jest.mock("../components/HomeSections", () => {
@@ -216,6 +217,74 @@ function renderCatalog(route?: { params?: { owner?: string } }, nav: any = navig
     </ThemeProvider>
   );
 }
+
+describe("CatalogScreen active filter chips", () => {
+  it("shows applied filters and removes only the selected filter", async () => {
+    const owner = makeResource("r1", "Guide").walletAddress;
+    const nav = { navigate: jest.fn(), setParams: jest.fn() };
+    const screen = renderCatalog({ params: { owner } }, nav);
+    await waitFor(() => expect(mockedFetchCatalog).toHaveBeenCalledWith({ owner }));
+
+    fireEvent.changeText(screen.getByLabelText("Search resources"), " stellar ");
+    fireEvent.press(screen.getByRole("radio", { name: "File" }));
+    fireEvent.press(screen.getByRole("radio", { name: "Verified" }));
+    fireEvent.press(screen.getByRole("radio", { name: "Title" }));
+    fireEvent.changeText(screen.getByLabelText("Minimum price"), "0");
+    fireEvent.changeText(screen.getByLabelText("Maximum price"), "5.00");
+
+    const expected: CatalogFilters = {
+      search: "stellar",
+      resourceType: "file",
+      verificationStatus: "verified",
+      sort: "title",
+      minPrice: "0",
+      maxPrice: "5",
+      owner,
+    };
+    await waitFor(() => expect(mockedFetchCatalog).toHaveBeenLastCalledWith(expected));
+
+    const chips = [
+      { name: "Clear Search resources: stellar", keys: ["search"] },
+      { name: "Clear Type: File", keys: ["resourceType"] },
+      { name: "Clear Verification: Verified", keys: ["verificationStatus"] },
+      { name: "Clear Price (USDC): Min 0, Max 5", keys: ["minPrice", "maxPrice"] },
+      { name: /Remove publisher filter/, keys: ["owner"] },
+    ] as const;
+
+    for (const { name } of chips) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+
+    for (const { name, keys } of chips) {
+      fireEvent.press(screen.getByRole("button", { name }));
+      for (const key of keys) delete expected[key];
+      await waitFor(() => expect(mockedFetchCatalog).toHaveBeenLastCalledWith(expected));
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+
+    expect(screen.getByLabelText("Search resources").props.value).toBe("");
+    expect(screen.getByLabelText("Minimum price").props.value).toBe("");
+    expect(screen.getByLabelText("Maximum price").props.value).toBe("");
+    expect(nav.setParams).toHaveBeenCalledWith({ owner: undefined });
+    expect(screen.queryByTestId("active-filter-chips")).toBeNull();
+  });
+
+  it("does not show a chip for an unapplied price range", async () => {
+    const screen = renderCatalog();
+    await waitFor(() => expect(mockedFetchCatalog).toHaveBeenCalledWith(undefined));
+    expect(screen.queryByTestId("active-filter-chips")).toBeNull();
+
+    fireEvent.changeText(screen.getByLabelText("Minimum price"), "10");
+    fireEvent.changeText(screen.getByLabelText("Maximum price"), "5");
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByTestId("active-filter-chips")).toBeNull();
+    expect(mockedFetchCatalog).toHaveBeenLastCalledWith(undefined);
+  });
+});
 
 describe("CatalogScreen stale responses", () => {
   it("only applies the latest response, even when an older request resolves last", async () => {
