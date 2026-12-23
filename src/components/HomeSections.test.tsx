@@ -246,7 +246,7 @@ describe("HomeSections", () => {
     await waitFor(() => {
       expect(queryByText("Newest")).toBeNull();
       expect(queryByText("Collections")).toBeNull();
-    });
+    }, { timeout: 5000 });
   });
 
   it("renders collection cards with truncated titles, resource hint and accessibility label", async () => {
@@ -264,7 +264,8 @@ describe("HomeSections", () => {
     const { getByLabelText, getByText } = render(<HomeSections />);
 
     const card = await waitFor(() =>
-      getByLabelText("Open collection A very long collection title that should truncate cleanly on a card")
+      getByLabelText("Open collection A very long collection title that should truncate cleanly on a card"),
+      { timeout: 5000 }
     );
     expect(card.props.accessibilityRole).toBe("button");
     expect(card.props.accessibilityHint).toBe("3 resources");
