@@ -173,6 +173,7 @@ export function TipSheet({
   const [challenge, setChallenge] = useState<PaymentChallenge | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signedTransaction, setSignedTransaction] = useState<string | null>(null);
 
   const amount = selectedPreset || customAmount;
 
@@ -200,9 +201,15 @@ export function TipSheet({
     }
   }, [amount, publisherId, resourceId, note]);
 
+  const handleDismiss = useCallback(() => {
+    setSecret("");
+    setSignedTransaction(null);
+    onDismiss();
+  }, [onDismiss]);
+
   const handleSend = useCallback(async () => {
     if (!challenge) return;
-    if (!secret.trim()) {
+    if (!signedTransaction && !secret.trim()) {
       setError("Enter your secret key to sign the tip.");
       return;
     }
@@ -210,16 +217,17 @@ export function TipSheet({
     setLoading(true);
     setError(null);
     try {
-      const transaction = await signPaymentTransaction(challenge, secret.trim());
+      const transaction = signedTransaction ?? (await signPaymentTransaction(challenge, secret.trim()));
+      setSignedTransaction(transaction);
       await submitTip(challenge, transaction, { note: note.trim() || undefined });
       onTipSent?.(amount.trim());
-      onDismiss();
+      handleDismiss();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send tip");
     } finally {
       setLoading(false);
     }
-  }, [challenge, secret, note, onTipSent, amount, onDismiss]);
+  }, [challenge, secret, signedTransaction, note, onTipSent, amount, handleDismiss]);
 
   if (loading) {
     return (
@@ -313,11 +321,11 @@ export function TipSheet({
         </Pressable>
       ) : (
         <Pressable style={[styles.button, styles.submitButton]} onPress={handleSend} disabled={loading}>
-          <Text style={styles.submitButtonText}>Send Tip</Text>
+          <Text style={styles.submitButtonText}>{error && signedTransaction ? "Retry" : "Send Tip"}</Text>
         </Pressable>
       )}
 
-      <Pressable style={[styles.button, styles.cancelButton]} onPress={onDismiss} disabled={loading}>
+      <Pressable style={[styles.button, styles.cancelButton]} onPress={handleDismiss} disabled={loading}>
         <Text style={styles.cancelButtonText}>Cancel</Text>
       </Pressable>
     </ScrollView>

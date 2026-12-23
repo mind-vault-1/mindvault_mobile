@@ -218,6 +218,14 @@ export async function retryMutation(id: string, options: FlushOptions = {}): Pro
   await flushMutations(options);
 }
 
+/** Deletes one queued action by id. No-op if the id is not present. */
+export async function removeMutation(id: string): Promise<void> {
+  const mutations = await readStore();
+  const next = mutations.filter((entry) => entry.id !== id);
+  await writeStore(next);
+  notify(next);
+}
+
 /** Human-readable label for per-action toasts. */
 export function describeMutation(mutation: QueuedMutation): string {
   const title =
