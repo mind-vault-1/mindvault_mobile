@@ -9,8 +9,13 @@ import { validateStellarSecret } from "../utils/validateStellarSecret";
 const SECRET_KEY = "mindvault_wallet_secret";
 const PUBLIC_KEY = "mindvault_wallet_public";
 
-function safeErrorMessage(error: unknown, fallback: string, secret?: string): string {
-  const message = error instanceof Error && error.message ? error.message : fallback;
+function safeErrorMessage(
+  error: unknown,
+  fallback: string,
+  secret?: string,
+): string {
+  const message =
+    error instanceof Error && error.message ? error.message : fallback;
   return secret ? message.split(secret).join("[redacted]") : message;
 }
 
@@ -53,7 +58,9 @@ async function unlockSecret(): Promise<string> {
   if (await isBiometricLockEnabled()) {
     // Do not silently bypass an enabled lock if biometrics are unavailable.
     if (!(await isBiometricAvailable())) {
-      throw new Error("Biometric authentication is unavailable for this wallet.");
+      throw new Error(
+        "Biometric authentication is unavailable for this wallet.",
+      );
     }
     let result: LocalAuthentication.LocalAuthenticationResult;
     try {
@@ -77,7 +84,11 @@ async function readSecret(): Promise<string> {
   return secret;
 }
 
-function signWithSecret(xdr: string, passphrase: string, secret: string): string {
+function signWithSecret(
+  xdr: string,
+  passphrase: string,
+  secret: string,
+): string {
   const validation = validateStellarSecret(secret);
   if (!validation.isValid) throw new Error("The stored wallet key is invalid.");
 
@@ -107,21 +118,30 @@ export async function sign(xdr: string, passphrase: string): Promise<string> {
     return signed;
   } catch (error) {
     await appendAuditLogEntry("signing", "failure", {
-      errorMessage: safeErrorMessage(error, "Unable to sign this Stellar transaction.", secret),
+      errorMessage: safeErrorMessage(
+        error,
+        "Unable to sign this Stellar transaction.",
+        secret,
+      ),
     });
     throw error;
   }
 }
 
 /** Signs with the stored wallet after an explicit biometric confirmation. */
-export async function signWithBiometrics(xdr: string, passphrase: string): Promise<string> {
+export async function signWithBiometrics(
+  xdr: string,
+  passphrase: string,
+): Promise<string> {
   let secret: string | undefined;
   try {
     if (!xdr.trim() || !passphrase.trim()) {
       throw new Error("Transaction XDR and network passphrase are required.");
     }
     if (!(await isBiometricAvailable())) {
-      throw new Error("Biometric authentication is unavailable for this wallet.");
+      throw new Error(
+        "Biometric authentication is unavailable for this wallet.",
+      );
     }
 
     let result: LocalAuthentication.LocalAuthenticationResult;
@@ -142,7 +162,11 @@ export async function signWithBiometrics(xdr: string, passphrase: string): Promi
     return signed;
   } catch (error) {
     await appendAuditLogEntry("signing", "failure", {
-      errorMessage: safeErrorMessage(error, "Unable to sign this Stellar transaction.", secret),
+      errorMessage: safeErrorMessage(
+        error,
+        "Unable to sign this Stellar transaction.",
+        secret,
+      ),
     });
     throw error;
   }
@@ -150,11 +174,24 @@ export async function signWithBiometrics(xdr: string, passphrase: string): Promi
 
 /** Permanently removes the local wallet keypair. */
 export async function wipe(): Promise<void> {
+  const errors: Error[] = [];
   try {
-    await Promise.all([
-      SecureStore.deleteItemAsync(SECRET_KEY),
-      SecureStore.deleteItemAsync(PUBLIC_KEY),
-    ]);
+    try {
+      await SecureStore.deleteItemAsync(SECRET_KEY);
+    } catch (error) {
+      errors.push(error instanceof Error ? error : new Error(String(error)));
+    }
+    try {
+      await SecureStore.deleteItemAsync(PUBLIC_KEY);
+    } catch (error) {
+      errors.push(error instanceof Error ? error : new Error(String(error)));
+    }
+
+    // Only throw if both failed
+    if (errors.length === 2) {
+      throw new Error("Failed to wipe the local wallet.");
+    }
+
     await appendAuditLogEntry("wallet_wipe", "success");
   } catch (error) {
     await appendAuditLogEntry("wallet_wipe", "failure", {
