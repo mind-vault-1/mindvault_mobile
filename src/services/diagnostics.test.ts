@@ -44,6 +44,17 @@ describe("collectDiagnostics", () => {
 });
 
 describe("formatDiagnostics", () => {
+  it("includes the full report while keeping it readable", async () => {
+    mockGetApiKey.mockResolvedValue(null);
+    const text = formatDiagnostics(await collectDiagnostics());
+
+    expect(text).toContain("=== MindVault Diagnostics ===");
+    expect(text).toMatch(/App version:/);
+    expect(text).toMatch(/Platform:/);
+    expect(text).toMatch(/Network:/);
+    expect(text).toMatch(/API key stored: (yes|no)/);
+  });
+
   it("includes recent errors with secrets redacted", async () => {
     mockGetApiKey.mockResolvedValue(null);
     const secretSeed = `S${"A".repeat(55)}`;

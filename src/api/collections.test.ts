@@ -1,4 +1,10 @@
-import { createCollection, fetchCollection, fetchCollections } from "./collections";
+import {
+  collectionSchema,
+  collectionsSchema,
+  createCollection,
+  fetchCollection,
+  fetchCollections,
+} from "./collections";
 
 jest.mock("./client", () => ({ request: jest.fn() }));
 jest.mock("./resources", () => ({
@@ -37,5 +43,30 @@ describe("collections API", () => {
     request.mockResolvedValue({ data: [{ id: "c1", title: "T" }] });
     const result = await fetchCollections();
     expect(result).toHaveLength(1);
+  });
+
+  it("validates a collection and its resource list", () => {
+    expect(
+      collectionSchema({
+        id: "c1",
+        title: "Collection",
+        resources: [{ id: "r1", title: "Resource" }],
+      })
+    ).toMatchObject({ id: "c1", resources: [{ id: "r1", title: "Resource" }] });
+  });
+
+  it("rejects collections missing required fields", () => {
+    expect(() => collectionSchema({ title: "Collection" })).toThrow();
+    expect(() => collectionSchema({ id: "c1" })).toThrow();
+  });
+
+  it("accepts array and envelope collection responses", () => {
+    const collection = { id: "c1", title: "Collection" };
+    expect(collectionsSchema([collection])).toEqual([collection]);
+    expect(collectionsSchema({ items: [collection] })).toEqual([collection]);
+  });
+
+  it("rejects malformed collection response envelopes", () => {
+    expect(() => collectionsSchema({ collections: [] })).toThrow();
   });
 });
