@@ -20,16 +20,18 @@ export interface Payout {
 }
 
 function toPayout(value: unknown): Payout | null {
-  const row = value as Record<string, unknown> | null;
-  if (!row || typeof row !== "object") return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
   const { id, paidAt, amount, asset, txHash, network, kind } = row;
   if (
     typeof id !== "string" ||
+    !id ||
     typeof paidAt !== "string" ||
     Number.isNaN(Date.parse(paidAt)) ||
     typeof amount !== "string" ||
     !/^\d+(\.\d+)?$/.test(amount) ||
     typeof asset !== "string" ||
+    !asset ||
     typeof txHash !== "string" ||
     !txHash
   ) {
