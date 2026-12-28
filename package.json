@@ -26,7 +26,7 @@
     "@stellar/stellar-sdk": "^12.1.0",
     "@tanstack/react-query": "^5.108.4",
     "@walletconnect/react-native-compat": "^2.26.0",
-    "@walletconnect/sign-client": "^2.26.0",
+    "@walletconnect/sign-client": "^2.26.2",
     "buffer": "^6.0.3",
     "expo": "^53.0.0",
     "expo-asset": "~11.1.7",
