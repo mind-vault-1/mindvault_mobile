@@ -252,6 +252,16 @@ function createStyles(colors: ThemeColors, isRtl: boolean) {
       color: colors.primary,
       fontWeight: "600",
     },
+    removableChip: {
+      flexDirection: rowDirection,
+      alignItems: "center",
+      gap: spacing.xs,
+      maxWidth: "100%",
+      minHeight: 44,
+    },
+    removableChipLabel: {
+      flexShrink: 1,
+    },
     priceRow: {
       flexDirection: rowDirection,
       gap: spacing.md,
@@ -613,20 +623,7 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
 
   const requestIdRef = useRef(0);
 
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRestoring) return;
-
-    // Only the latest request may update state; older, slower responses
-    // (or their errors) are discarded.
-    const requestId = ++requestIdRef.current;
-
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-
+  const currentFilters = useMemo(() => {
     const filters: CatalogFilters = {};
     if (debouncedSearch.trim()) filters.search = debouncedSearch.trim();
     if (verification !== DEFAULT_VERIFICATION) {
@@ -642,10 +639,26 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
       if (range.min !== null) filters.minPrice = String(range.min);
       if (range.max !== null) filters.maxPrice = String(range.max);
     }
+    return filters;
+  }, [debouncedSearch, verification, resourceType, debouncedMinPrice, debouncedMaxPrice, sort, owner]);
+
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRestoring) return;
+
+    // Only the latest request may update state; older, slower responses
+    // (or their errors) are discarded.
+    const requestId = ++requestIdRef.current;
+
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
 
     try {
       const [catalogResult, registryResult] = await Promise.all([
-        fetchCatalog(Object.keys(filters).length > 0 ? filters : undefined),
+        fetchCatalog(Object.keys(currentFilters).length > 0 ? currentFilters : undefined),
         // The registry count is supplementary: a failure must not fail the
         // catalog load, it only hides the count.
         fetchRegistryStatus().catch(() => null),
@@ -682,7 +695,7 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
         setRefreshing(false);
       }
     }
-  }, [debouncedSearch, verification, resourceType, debouncedMinPrice, debouncedMaxPrice, sort, owner, isRestoring]);
+  }, [currentFilters, isRestoring]);
 
   useFocusEffect(
     useCallback(() => {
@@ -698,25 +711,6 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
       }
     }, [loadData])
   );
-
-  const currentFilters = useMemo(() => {
-    const filters: CatalogFilters = {};
-    if (debouncedSearch.trim()) filters.search = debouncedSearch.trim();
-    if (verification !== DEFAULT_VERIFICATION) {
-      filters.verificationStatus = verification;
-    }
-    if (resourceType !== DEFAULT_RESOURCE_TYPE) {
-      filters.resourceType = resourceType;
-    }
-    if (sort !== DEFAULT_SORT) filters.sort = sort;
-    if (owner) filters.owner = owner;
-    const range = parsePriceRange(debouncedMinPrice, debouncedMaxPrice);
-    if (!range.isInvalid) {
-      if (range.min !== null) filters.minPrice = String(range.min);
-      if (range.max !== null) filters.maxPrice = String(range.max);
-    }
-    return filters;
-  }, [debouncedSearch, verification, resourceType, debouncedMinPrice, debouncedMaxPrice, sort, owner]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || nextOffset === null) {
@@ -950,6 +944,64 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
     () => parsePriceRange(minPrice, maxPrice),
     [minPrice, maxPrice],
   );
+
+  const filterChips: {
+    key: string;
+    label: string;
+    onRemove: () => void;
+    accessibilityLabel?: string;
+  }[] = [];
+
+  if (currentFilters.search) {
+    filterChips.push({
+      key: "search",
+      label: `${t("catalog.searchLabel")}: ${currentFilters.search}`,
+      onRemove: () => {
+        setSearch("");
+        setDebouncedSearch("");
+      },
+    });
+  }
+  if (currentFilters.resourceType) {
+    filterChips.push({
+      key: "type",
+      label: `${t("catalog.type")}: ${t(`catalog.type.${currentFilters.resourceType}`)}`,
+      onRemove: () => setResourceType(DEFAULT_RESOURCE_TYPE),
+    });
+  }
+  if (currentFilters.verificationStatus) {
+    filterChips.push({
+      key: "verification",
+      label: `${t("catalog.verification")}: ${t(`catalog.verification.${currentFilters.verificationStatus}`)}`,
+      onRemove: () => setVerification(DEFAULT_VERIFICATION),
+    });
+  }
+
+  const priceBounds = [
+    currentFilters.minPrice && `${t("catalog.min")} ${currentFilters.minPrice}`,
+    currentFilters.maxPrice && `${t("catalog.max")} ${currentFilters.maxPrice}`,
+  ].filter(Boolean).join(", ");
+  if (priceBounds) {
+    filterChips.push({
+      key: "price",
+      label: `${t("catalog.price")}: ${priceBounds}`,
+      onRemove: () => {
+        setMinPrice("");
+        setMaxPrice("");
+        setDebouncedMinPrice("");
+        setDebouncedMaxPrice("");
+      },
+    });
+  }
+  if (currentFilters.owner) {
+    const publisher = shortOwner(currentFilters.owner);
+    filterChips.push({
+      key: "owner",
+      label: `${t("catalog.publisher")}: ${publisher}`,
+      accessibilityLabel: t("catalog.removePublisherFilter", { owner: publisher }),
+      onRemove: removeOwner,
+    });
+  }
 
   function renderFooter() {
     if (loadingMore) {
@@ -1287,21 +1339,24 @@ export function CatalogScreen({ navigation, route }: CatalogScreenProps) {
             )}
 
             <View style={styles.filters}>
-              {owner ? (
-                <View style={styles.filterGroup}>
-                  <Text style={styles.filterLabel} accessibilityRole="header">{t("catalog.publisher")}</Text>
-                  <View style={styles.chipRow}>
+              {filterChips.length > 0 ? (
+                <View style={styles.chipRow} testID="active-filter-chips">
+                  {filterChips.map(({ key, label, onRemove, accessibilityLabel }) => (
                     <Pressable
-                      onPress={removeOwner}
-                      style={[styles.chip, styles.chipActive]}
+                      key={key}
+                      onPress={onRemove}
+                      style={[styles.chip, styles.chipActive, styles.removableChip]}
                       accessibilityRole="button"
-                      accessibilityLabel={t("catalog.removePublisherFilter", { owner: shortOwner(owner) })}
+                      accessibilityLabel={accessibilityLabel ?? `${t("settings.clear")} ${label}`}
                     >
-                      <Text style={[styles.chipText, styles.chipTextActive]}>
-                        {shortOwner(owner)} ✕
+                      <Text numberOfLines={1} style={[styles.chipText, styles.chipTextActive, styles.removableChipLabel]}>
+                        {label}
+                      </Text>
+                      <Text style={[styles.chipText, styles.chipTextActive]} importantForAccessibility="no">
+                        ✕
                       </Text>
                     </Pressable>
-                  </View>
+                  ))}
                 </View>
               ) : null}
               <View style={styles.filterGroup}>
