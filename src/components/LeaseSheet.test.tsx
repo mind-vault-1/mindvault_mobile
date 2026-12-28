@@ -1,15 +1,20 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Keypair } from "@stellar/stellar-sdk";
 
 import { LeaseSheet } from "./LeaseSheet";
-import { quoteLease, buyLease, type LeaseQuote } from "../api/leases";
+import { quoteLease, buyLease, fetchLeaseStatus, type LeaseQuote } from "../api/leases";
+import { getPublicKey } from "../services/wallet";
 import type { Resource } from "../types";
 
 jest.mock("../api/leases", () => ({
   ...jest.requireActual("../api/leases"),
   quoteLease: jest.fn(),
+  fetchLeaseStatus: jest.fn(),
   buyLease: jest.fn(),
 }));
+
+jest.mock("../services/wallet", () => ({ getPublicKey: jest.fn() }));
 
 jest.mock("../components/SignTransactionSheet", () => {
   const RN = jest.requireActual("react-native");
@@ -92,6 +97,8 @@ jest.mock("react-native-safe-area-context", () => ({
 
 const mockedQuoteLease = quoteLease as jest.MockedFunction<typeof quoteLease>;
 const mockedBuyLease = buyLease as jest.MockedFunction<typeof buyLease>;
+const mockedFetchLeaseStatus = jest.mocked(fetchLeaseStatus);
+const leaseHolder = "GHOLDER";
 
 function createResource(overrides: Partial<Resource> = {}): Resource {
   return {
@@ -112,9 +119,11 @@ function createResource(overrides: Partial<Resource> = {}): Resource {
 describe("LeaseSheet", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(getPublicKey).mockResolvedValue(leaseHolder);
+    mockedFetchLeaseStatus.mockResolvedValue({ hasActiveLease: false, state: "None", expiresAt: null });
   });
 
-  it("renders three tier options when visible", async () => {
+  it("renders three tier options without a renewal action when there is no lease", async () => {
     mockedQuoteLease.mockResolvedValue({
       resourceId: "res-123",
       tier: 0,
@@ -125,9 +134,9 @@ describe("LeaseSheet", () => {
     const onClose = jest.fn();
     const onLeasePurchased = jest.fn();
 
-    const { getByText, queryByText } = render(
+    render(
       <LeaseSheet
-        visible={true}
+        visible
         resource={createResource()}
         price="5.00"
         onClose={onClose}
@@ -135,11 +144,16 @@ describe("LeaseSheet", () => {
       />
     );
 
-    expect(getByText("Rent Test Resource")).toBeTruthy();
-    expect(getByText("Hour")).toBeTruthy();
-    expect(getByText("Day")).toBeTruthy();
-    expect(getByText("Week")).toBeTruthy();
-    expect(queryByText("Fetching lease quote…")).toBeNull();
+    await act(async () => {});
+
+    expect(mockedFetchLeaseStatus).toHaveBeenCalledWith("res-123", leaseHolder);
+
+    expect(screen.getByText("Rent Test Resource")).toBeTruthy();
+    expect(screen.getByText("Hour")).toBeTruthy();
+    expect(screen.getByText("Day")).toBeTruthy();
+    expect(screen.getByText("Week")).toBeTruthy();
+    expect(screen.queryByText("Fetching lease quote…")).toBeNull();
+    expect(screen.queryByText("Renew")).toBeNull();
   });
 
   it("fetches quote when a tier is selected", async () => {
@@ -259,6 +273,138 @@ describe("LeaseSheet", () => {
     await waitFor(() => expect(getByText("Lease Purchased")).toBeTruthy());
   });
 
+  it("quotes the current tier but blocks payment for an active lease", async () => {
+    const resource = createResource();
+
+    mockedFetchLeaseStatus.mockResolvedValue({ hasActiveLease: true, state: "Active", expiresAt: null, tier: 2 });
+    mockedQuoteLease.mockResolvedValue({ resourceId: resource.id, tier: 2, creator: resource.walletAddress, price: "37500000" });
+
+    render(
+      <LeaseSheet
+        visible
+        resource={resource}
+        price="5.00"
+        onClose={jest.fn()}
+        onLeasePurchased={jest.fn()}
+      />
+    );
+
+    const renew = await screen.findByRole("button", { name: "Renew" });
+    expect(screen.queryByLabelText("Select Hour lease")).toBeNull();
+    expect(mockedQuoteLease).not.toHaveBeenCalled();
+    fireEvent.press(renew);
+    expect(mockedQuoteLease).toHaveBeenCalledWith(resource.id, 2);
+    expect(await screen.findByText("3.75 USDC")).toBeTruthy();
+    expect(screen.getByText(/payment for an active lease renewal is unavailable/i)).toBeTruthy();
+    expect(screen.queryByText("Confirm & Pay")).toBeNull();
+    expect(mockedBuyLease).not.toHaveBeenCalled();
+  });
+
+  it("renews an expired Hour lease using a new quote", async () => {
+    const resource = createResource();
+    const onLeasePurchased = jest.fn();
+    const tier = 0;
+
+    mockedFetchLeaseStatus.mockResolvedValue({ hasActiveLease: false, state: "Expired", expiresAt: null, tier });
+    mockedQuoteLease.mockResolvedValue({ resourceId: resource.id, tier, creator: resource.walletAddress, price: "37500000" });
+    mockedBuyLease.mockResolvedValue({ resourceId: resource.id, tier, state: "Pending", expiresAt: null, txHash: "renewal-tx" });
+    jest.mocked(Keypair.fromSecret).mockReturnValue({ publicKey: () => leaseHolder } as Keypair);
+
+    render(
+      <LeaseSheet
+        visible
+        resource={resource}
+        price="5.00"
+        onClose={jest.fn()}
+        onLeasePurchased={onLeasePurchased}
+      />
+    );
+
+    const renew = await screen.findByRole("button", { name: "Renew" });
+    expect(mockedFetchLeaseStatus).toHaveBeenCalledWith(resource.id, leaseHolder);
+    expect(mockedQuoteLease).not.toHaveBeenCalled();
+    fireEvent.press(renew);
+    expect(mockedQuoteLease).toHaveBeenCalledWith(resource.id, tier);
+    expect(await screen.findByText("3.75 USDC")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Confirm & Pay"));
+    fireEvent.press(await screen.findByTestId("mock-sign-btn"));
+
+    expect(await screen.findByText("Lease Renewal Submitted")).toBeTruthy();
+    expect(mockedBuyLease).toHaveBeenCalledWith(resource.id, tier, "S-test-secret", expect.any(Function));
+    expect(onLeasePurchased).toHaveBeenCalledWith({ tier, txHash: "renewal-tx" });
+  });
+
+  it("uses the buy error and cancel flow when renewing", async () => {
+    const resource = createResource();
+    const onClose = jest.fn();
+    const onLeasePurchased = jest.fn();
+
+    mockedFetchLeaseStatus.mockResolvedValue({ hasActiveLease: false, state: "Expired", expiresAt: null, tier: 1 });
+    mockedQuoteLease
+      .mockRejectedValueOnce(new Error("Quote unavailable"))
+      .mockResolvedValueOnce({ resourceId: resource.id, tier: 1, creator: resource.walletAddress, price: "20000000" });
+    jest.mocked(Keypair.fromSecret).mockReturnValue({ publicKey: () => "GOTHERHOLDER" } as Keypair);
+
+    render(
+      <LeaseSheet
+        visible
+        resource={resource}
+        price="5.00"
+        onClose={onClose}
+        onLeasePurchased={onLeasePurchased}
+      />
+    );
+
+    fireEvent.press(await screen.findByRole("button", { name: "Renew" }));
+    expect(await screen.findByText("Quote unavailable")).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    fireEvent.press(screen.getByRole("button", { name: "Renew" }));
+    expect(mockedQuoteLease).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("2.00 USDC")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Confirm & Pay"));
+    fireEvent.press(await screen.findByTestId("mock-sign-btn"));
+    expect(await screen.findByText("Use the wallet key for the current lease to renew it.")).toBeTruthy();
+    expect(mockedBuyLease).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    fireEvent.press(screen.getByText("Confirm & Pay"));
+    fireEvent.press(await screen.findByTestId("mock-sign-cancel"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockedBuyLease).not.toHaveBeenCalled();
+    expect(onLeasePurchased).not.toHaveBeenCalled();
+  });
+
+  it("does not charge if the expired lease becomes active before signing", async () => {
+    const resource = createResource();
+
+    mockedFetchLeaseStatus
+      .mockResolvedValueOnce({ hasActiveLease: false, state: "Expired", expiresAt: null, tier: 1 })
+      .mockResolvedValueOnce({ hasActiveLease: true, state: "Active", expiresAt: null, tier: 1 });
+    mockedQuoteLease.mockResolvedValue({ resourceId: resource.id, tier: 1, creator: resource.walletAddress, price: "20000000" });
+    jest.mocked(Keypair.fromSecret).mockReturnValue({ publicKey: () => leaseHolder } as Keypair);
+
+    render(
+      <LeaseSheet
+        visible
+        resource={resource}
+        price="5.00"
+        onClose={jest.fn()}
+        onLeasePurchased={jest.fn()}
+      />
+    );
+
+    fireEvent.press(await screen.findByRole("button", { name: "Renew" }));
+    fireEvent.press(await screen.findByText("Confirm & Pay"));
+    fireEvent.press(await screen.findByTestId("mock-sign-btn"));
+
+    expect(await screen.findByText(/payment for an active lease renewal is unavailable/i)).toBeTruthy();
+    expect(mockedBuyLease).not.toHaveBeenCalled();
+  });
+
   it("calls onClose when close button is pressed", async () => {
     mockedQuoteLease.mockResolvedValue({
       resourceId: "res-123",
@@ -270,7 +416,7 @@ describe("LeaseSheet", () => {
     const onClose = jest.fn();
     const onLeasePurchased = jest.fn();
 
-    const { getByText } = render(
+    const { getByText, unmount } = render(
       <LeaseSheet
         visible={true}
         resource={createResource()}
@@ -282,5 +428,6 @@ describe("LeaseSheet", () => {
 
     fireEvent.press(getByText("✕"));
     expect(onClose).toHaveBeenCalled();
+    unmount();
   });
 });
