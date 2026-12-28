@@ -39,6 +39,8 @@ it("shows loading while the analytics request is pending", async () => {
   mockFetchAnalytics.mockReturnValue(new Promise(() => {}));
   const screen = renderWithProviders(<PublisherAnalyticsScreen />);
   await waitFor(() => expect(screen.getByLabelText("Loading publisher analytics")).toBeTruthy());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("No resources yet")).toBeNull();
 });
 
 it("renders the server's totals, verification counts, payments and earnings order", async () => {
@@ -61,6 +63,7 @@ it("keeps precision for small USDC earnings", async () => {
   mockFetchAnalytics.mockResolvedValue({ ...analytics, summary: { ...analytics.summary, totalEarned: "0.0001" } });
   const screen = renderWithProviders(<PublisherAnalyticsScreen />);
   expect(await screen.findByLabelText("Earned 0.0001 USDC from 7 sales")).toBeTruthy();
+  expect(screen.queryByText("No earnings yet")).toBeNull();
 });
 
 it("explains the empty state and keeps zero totals visible", async () => {
@@ -72,6 +75,20 @@ it("explains the empty state and keeps zero totals visible", async () => {
   expect(await screen.findByText("No resources yet")).toBeTruthy();
   expect(screen.getByLabelText("Earned 0.00 USDC from 0 sales")).toBeTruthy();
   expect(screen.getByText("Publish a resource to start tracking sales and earnings here.")).toBeTruthy();
+  expect(screen.queryByText("No earnings yet")).toBeNull();
+});
+
+it("explains missing earnings while keeping published resources visible", async () => {
+  mockFetchAnalytics.mockResolvedValue({
+    summary: { ...analytics.summary, totalEarned: "0.0000", totalSales: 0, totalResources: 1, listedResources: 1 },
+    resources: [{ ...analytics.resources[0], totalEarned: "0.0000", totalSales: 0 }],
+  });
+  const screen = renderWithProviders(<PublisherAnalyticsScreen />);
+  expect(await screen.findByText("No earnings yet")).toBeTruthy();
+  expect(screen.getByText("Earnings from paid sales will appear here.")).toBeTruthy();
+  expect(screen.getByLabelText("Earned 0.00 USDC from 0 sales")).toBeTruthy();
+  expect(screen.getByText("Small guide")).toBeTruthy();
+  expect(screen.queryByText("No resources yet")).toBeNull();
 });
 
 it("surfaces an API error and retries successfully", async () => {
@@ -81,6 +98,13 @@ it("surfaces an API error and retries successfully", async () => {
   fireEvent.press(screen.getByRole("button", { name: "Retry loading analytics" }));
   expect(await screen.findByLabelText("Earned 12.50 USDC from 7 sales")).toBeTruthy();
   expect(mockFetchAnalytics).toHaveBeenCalledTimes(2);
+});
+
+it("shows a retryable error when the API error has no message", async () => {
+  mockFetchAnalytics.mockRejectedValueOnce(new Error(""));
+  const screen = renderWithProviders(<PublisherAnalyticsScreen />);
+  expect((await screen.findByRole("alert")).props.children).toBe("Failed to load publisher analytics");
+  expect(screen.getByRole("button", { name: "Retry loading analytics" })).toBeTruthy();
 });
 
 it("opens analytics from the publisher profile", async () => {
