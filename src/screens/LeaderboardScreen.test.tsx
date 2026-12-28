@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { RefreshControl } from "react-native";
 
 import { describeEntry, LeaderboardScreen } from "./LeaderboardScreen";
 import { fetchLeaderboard, type LeaderboardEntry } from "../api/publishers";
@@ -78,14 +79,46 @@ describe("LeaderboardScreen", () => {
     expect(navigation.navigate).toHaveBeenCalledWith("PublisherPublic", { address: "GADA" });
   });
 
-  it("refetches on pull to refresh", async () => {
-    mockFetch.mockResolvedValue([entry({})]);
-    const { UNSAFE_getByType } = await renderScreen();
-    const { RefreshControl } = require("react-native");
+  it("keeps the old list visible until pull to refresh returns fresh entries", async () => {
+    let finishRefresh!: (entries: LeaderboardEntry[]) => void;
+    const refresh = new Promise<LeaderboardEntry[]>((resolve) => {
+      finishRefresh = resolve;
+    });
+    mockFetch.mockResolvedValueOnce([entry({})]).mockReturnValueOnce(refresh);
+    const { getByText, queryByText, UNSAFE_getByType } = await renderScreen();
     await act(async () => {
       UNSAFE_getByType(RefreshControl).props.onRefresh();
     });
     expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(UNSAFE_getByType(RefreshControl).props.refreshing).toBe(true);
+    expect(getByText("Ada Publishing")).toBeTruthy();
+
+    await act(async () => {
+      finishRefresh([entry({ id: "p2", name: "New Publisher" })]);
+    });
+    expect(UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+    expect(getByText("New Publisher")).toBeTruthy();
+    expect(queryByText("Ada Publishing")).toBeNull();
+  });
+
+  it("retries a failed refresh from the list header", async () => {
+    mockFetch
+      .mockResolvedValueOnce([entry({})])
+      .mockRejectedValueOnce(new Error("Refresh failed"))
+      .mockResolvedValueOnce([entry({ id: "p2", name: "New Publisher" })]);
+    const { getByText, queryByText, getByLabelText, UNSAFE_getByType } = await renderScreen();
+    await act(async () => {
+      UNSAFE_getByType(RefreshControl).props.onRefresh();
+    });
+    expect(getByText("Ada Publishing")).toBeTruthy();
+    expect(getByText("Refresh failed")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(getByLabelText("Retry loading leaderboard"));
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(getByText("New Publisher")).toBeTruthy();
+    expect(queryByText("Refresh failed")).toBeNull();
   });
 
   it("shows an error with retry, then the list", async () => {

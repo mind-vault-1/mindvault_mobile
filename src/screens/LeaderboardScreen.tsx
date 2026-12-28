@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -31,6 +31,7 @@ export function LeaderboardScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const leaderboardRequest = useRef<AbortController | null>(null);
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
   const [agentLoading, setAgentLoading] = useState(false);
@@ -53,19 +54,24 @@ export function LeaderboardScreen({ navigation }: Props) {
     }
   }, []);
 
-  const load = useCallback(async (mode: "initial" | "refresh", signal?: AbortSignal) => {
-    if (mode === "refresh") setRefreshing(true);
-    else setLoading(true);
+  const load = useCallback(async (mode: "initial" | "refresh") => {
+    if (leaderboardRequest.current) return;
+    const controller = new AbortController();
+    leaderboardRequest.current = controller;
+    const { signal } = controller;
+    setLoading(mode === "initial");
+    setRefreshing(mode === "refresh");
     setError(null);
     try {
       const result = await fetchLeaderboard(signal);
-      if (signal?.aborted) return;
+      if (signal.aborted) return;
       setEntries(result);
     } catch (err) {
-      if (signal?.aborted) return;
-      setError(err instanceof Error ? err.message : "Failed to load leaderboard");
+      if (signal.aborted) return;
+      setError(err instanceof Error && err.message ? err.message : "Failed to load leaderboard");
     } finally {
-      if (!signal?.aborted) {
+      if (!signal.aborted) {
+        leaderboardRequest.current = null;
         setLoading(false);
         setRefreshing(false);
       }
@@ -74,9 +80,13 @@ export function LeaderboardScreen({ navigation }: Props) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load("initial", controller.signal);
+    void load("initial");
     void loadAgent(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      leaderboardRequest.current?.abort();
+      leaderboardRequest.current = null;
+    };
   }, [load, loadAgent]);
 
   if (loading) {
@@ -87,20 +97,26 @@ export function LeaderboardScreen({ navigation }: Props) {
     );
   }
 
-  if (error && entries.length === 0) {
+  const leaderboardError = error ? (
+    <View style={styles.errorBanner}>
+      <Text style={styles.errorText} accessibilityRole="alert">
+        {error}
+      </Text>
+      <Pressable
+        onPress={() => void load(entries.length ? "refresh" : "initial")}
+        style={[shared.button, shared.primaryButton]}
+        accessibilityRole="button"
+        accessibilityLabel="Retry loading leaderboard"
+      >
+        <Text style={[shared.buttonText, shared.primaryButtonText]}>Retry</Text>
+      </Pressable>
+    </View>
+  ) : null;
+
+  if (leaderboardError && entries.length === 0) {
     return (
       <SafeAreaView style={[shared.screen, styles.centered]} edges={["bottom"]}>
-        <Text style={styles.errorText} accessibilityRole="alert">
-          {error}
-        </Text>
-        <Pressable
-          onPress={() => void load("initial")}
-          style={[shared.button, shared.primaryButton]}
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading leaderboard"
-        >
-          <Text style={[shared.buttonText, shared.primaryButtonText]}>Retry</Text>
-        </Pressable>
+        {leaderboardError}
       </SafeAreaView>
     );
   }
@@ -129,11 +145,7 @@ export function LeaderboardScreen({ navigation }: Props) {
               error={agentError}
               onRetry={() => void loadAgent()}
             />
-            {error ? (
-              <Text style={styles.errorText} accessibilityRole="alert">
-                {error}
-              </Text>
-            ) : null}
+            {leaderboardError}
           </View>
         }
         ListEmptyComponent={
@@ -186,6 +198,7 @@ function createStyles(colors: ThemeColors) {
     rank: { minWidth: 28, textAlign: "center" },
     body: { flex: 1, gap: spacing.xs },
     earned: { fontSize: 15, fontWeight: "600", color: colors.text },
+    errorBanner: { alignItems: "center", gap: spacing.sm },
     errorText: { fontSize: 14, color: colors.danger, textAlign: "center" },
   });
 }
